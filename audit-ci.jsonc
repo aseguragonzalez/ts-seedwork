@@ -2,5 +2,24 @@
   // $schema provides code completion hints to IDEs.
   "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
   "high": true,
-  "allowlist": [],
+  "allowlist": [
+    // Every advisory of the tar bundled inside npm, which @semantic-release/npm requires: a bundled dependency
+    // can't be overridden, and no npm release bundles a fixed tar (tar 8) yet, the latest included. It only
+    // runs at release time, never in the published library. A tar anywhere else in the tree is still audited.
+    // audit-ci reports the path both with and without a trailing ">". Remove once npm bundles a fixed tar.
+    {
+      "*|*>@semantic-release/npm>npm>tar": {
+        "active": true,
+        "notes": "tar 7.x bundled in npm (via @semantic-release/npm); every fix is in tar 8, which no npm release bundles yet. Release-time tooling only.",
+        "expiry": "2027-03-04",
+      },
+    },
+    {
+      "*|*>@semantic-release/npm>npm>tar>": {
+        "active": true,
+        "notes": "tar 7.x bundled in npm (via @semantic-release/npm); every fix is in tar 8, which no npm release bundles yet. Release-time tooling only.",
+        "expiry": "2027-03-04",
+      },
+    },
+  ],
 }
