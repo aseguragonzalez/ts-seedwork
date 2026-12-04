@@ -78,12 +78,17 @@ transitive dependency's own `bundleDependencies`, unreachable via top-level `ove
 `GHSA-mh99-v99m-4gvg` entry in `audit-ci.jsonc` for a concrete example. Every entry must include an
 inline comment justifying why it's safe to accept and an `expiry` date forcing periodic review.
 
+An entry may name a dependency path instead of a GHSA id (`"*|<parent>>...><package>"`, `*` standing for any
+advisory) when every advisory of one bundled copy shares the same justification, so each new advisory against it
+doesn't break `main` again. Keep the path as narrow as the case: the tar bundled inside npm, under
+`@semantic-release/npm`, is the example. A copy of the same package anywhere else in the tree is still audited.
+
 **File(s) involved:** the `allowlist` array in `audit-ci.jsonc`.
 
 **Staleness check:** `.github/workflows/audit-allowlist-watch.yml` (cron `0 9 * * 1`, weekly on
 Monday) runs `npm run audit` (`audit-ci --config ./audit-ci.jsonc`) and checks its output for
-`Consider not allowlisting advisory`, which `audit-ci` prints when an allowlisted GHSA id is no
-longer matched by the current dependency tree. If found, it opens or updates a tracking issue
+`Consider not allowlisting advisory` or `Consider not allowlisting path`, which `audit-ci` prints when an
+allowlisted GHSA id or path is no longer matched by the current dependency tree. If found, it opens or updates a tracking issue
 labeled `dependencies`.
 
 **Before removing an entry:** this check only confirms the advisory is no longer present in the

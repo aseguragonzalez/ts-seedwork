@@ -41,14 +41,14 @@ jobs:
             echo "AUDIT_EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Open an issue if an allowlisted advisory is no longer present
-        if: contains(steps.audit.outputs.output, 'Consider not allowlisting advisory')
+      - name: Open an issue if an allowlisted advisory or path is no longer present
+        if: contains(steps.audit.outputs.output, 'Consider not allowlisting')
         env:
           GH_TOKEN: ${{ github.token }}
           AUDIT_OUTPUT: ${{ steps.audit.outputs.output }}
         run: |
           TITLE="audit-ci.jsonc allowlist entry may no longer be needed"
-          STALE=$(printf '%s\n' "$AUDIT_OUTPUT" | grep -oE 'Consider not allowlisting advisory: [A-Za-z0-9-]+' | sort -u)
+          STALE=$(printf '%s\n' "$AUDIT_OUTPUT" | grep -oE 'Consider not allowlisting (advisory|path): [^[:space:][:cntrl:]]+' | sed 's/\.$//' | sort -u)
 
           {
             echo "The weekly [Audit allowlist watch](../actions/workflows/audit-allowlist-watch.yml) run detected that one or more entries in \`audit-ci.jsonc\` are no longer matched by the current dependency tree:"
