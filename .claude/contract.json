@@ -38,7 +38,8 @@
       "Never edit the version in package.json or CHANGELOG.md by hand; semantic-release commits them as 'chore(release): ... [skip ci]'."
     ],
     "requiredChecks": [
-      "quality / Lint, format, type-check, test and build",
+      "quality / Lint, format, type-check, test and build (Node.js 22)",
+      "quality / Lint, format, type-check, test and build (Node.js 26)",
       "PR title",
       "API surface check",
       "codecov/patch"
