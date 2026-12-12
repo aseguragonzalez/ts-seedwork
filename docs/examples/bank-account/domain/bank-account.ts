@@ -18,16 +18,17 @@ export class BankAccount extends AggregateRoot<BankAccountId> {
     this.validate();
   }
 
-  protected validate(): void {}
+  protected validate(): void {
+    if (!this.owner || this.owner.trim() === '') {
+      throw new InvalidOwnerError();
+    }
+  }
 
   static reconstitute(id: BankAccountId, owner: string, balance: Money): BankAccount {
     return new BankAccount(id, owner, balance);
   }
 
   static open(id: BankAccountId, owner: string, initialBalance: Money): BankAccount {
-    if (!owner || owner.trim() === '') {
-      throw new InvalidOwnerError();
-    }
     const event = AccountOpened.create(id.value, owner, initialBalance);
     return new BankAccount(id, owner, initialBalance, [event]);
   }

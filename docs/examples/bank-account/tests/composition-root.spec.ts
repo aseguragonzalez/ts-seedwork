@@ -1,7 +1,8 @@
 import { AccountOpenedIntegrationEvent } from '../application/account-opened.integration-event.js';
-import { buildCommandBus } from '../application/composition-root.js';
+import { correlationContext } from '../application/correlation-context.js';
 import { DepositMoneyCommand } from '../application/deposit-money/deposit-money.command.js';
 import { OpenAccountCommand } from '../application/open-account/open-account.command.js';
+import { buildCommandBus } from '../composition-root.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -22,6 +23,18 @@ describe('Composition root — OpenAccountCommand end-to-end', () => {
     expect(event.payload).toEqual({ accountId: 'acc-1', owner: 'Alice', amount: 100, currency: 'EUR' });
     expect(event.causationId).toMatch(UUID_RE);
     expect(event.correlationId).toMatch(UUID_RE);
+  });
+
+  it('carries the correlation ID the entry point set', async () => {
+    const { commandBus, integrationEventPublisher, taskScheduler } = buildCommandBus();
+    const correlationId = crypto.randomUUID();
+
+    await correlationContext.run(correlationId, () =>
+      commandBus.dispatch(new OpenAccountCommand('acc-1', 'Alice', 100, 'EUR'))
+    );
+
+    expect(integrationEventPublisher.published[0].correlationId).toBe(correlationId);
+    expect(taskScheduler.scheduled[0].correlationId).toBe(correlationId);
   });
 
   it('does not publish integration events when the command returns a domain failure', async () => {

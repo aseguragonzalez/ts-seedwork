@@ -9,7 +9,7 @@ import { DomainEvent, DomainEventBusContext } from '@aseguragonzalez/ts-seedwork
  * `DeferredDomainEventBus` instance safe to reuse across concurrent, interleaved async
  * contexts (e.g. concurrent requests in a warm serverless process).
  *
- * `run()` is called once per unit of work at the entry point (see `buildCommandBus` in
+ * `run()` is called once per unit of work at the entry point (see `buildCommandBus` in the example's
  * `composition-root.ts`, which wraps every `commandBus.dispatch()` call) — this class does
  * not decide when a scope opens, it only exposes the mechanism.
  */

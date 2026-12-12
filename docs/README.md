@@ -13,10 +13,11 @@ This package provides DDD and hexagonal architecture building blocks for TypeScr
 
 A full, self-contained example that exercises all building blocks:
 
-- **[examples/bank-account/](examples/bank-account/)** — Domain (aggregate root, value objects, domain events, repository interface), application (commands, queries, handlers), and infrastructure (in-memory repository). Use it as a reference when building a new bounded context.
+- **[examples/bank-account/](examples/bank-account/)** — Domain (aggregate root, value objects, domain events, repository interface), application (commands, queries, handlers, a domain event handler that publishes an integration event and schedules a background task), infrastructure (in-memory repository, `AsyncLocalStorage`-backed `DomainEventBusContext`), the composition root, and tests. Use it as a reference when building a new bounded context.
 
 ## Quick links
 
 - [Domain layer](component-reference.md#domain-layer) — Entity, AggregateRoot, ValueObject, DomainEvent, Repository, UnitOfWork, Errors.
 - [Application layer](component-reference.md#application-layer) — Commands, Queries, Result, Maybe, Domain Events.
-- [Infrastructure layer](component-reference.md#infrastructure-layer) — Bus implementations, decorators, builders.
+- [Infrastructure layer](component-reference.md#infrastructure-layer) — Bus implementations, decorators, builders, outbox.
+- [Testing](component-reference.md#testing) — In-memory doubles from `@aseguragonzalez/ts-seedwork/testing`.

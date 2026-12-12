@@ -10,7 +10,10 @@ type AccountOpenedIntegrationEventPayload = {
   currency: string;
 };
 
-export class AccountOpenedIntegrationEvent extends BaseIntegrationEvent {
+export class AccountOpenedIntegrationEvent extends BaseIntegrationEvent<AccountOpenedIntegrationEventPayload> {
+  static readonly TYPE = 'banking.bank_account.account_opened';
+  static readonly VERSION = '1.0';
+
   static create(event: AccountOpened): AccountOpenedIntegrationEvent {
     const correlationId = correlationContext.getStore() ?? crypto.randomUUID();
     return new AccountOpenedIntegrationEvent(
@@ -32,6 +35,13 @@ export class AccountOpenedIntegrationEvent extends BaseIntegrationEvent {
     correlationId: string,
     causationId: string
   ) {
-    super('banking.bank_account.account_opened', '1.0', aggregateId, payload, correlationId, causationId);
+    super(
+      AccountOpenedIntegrationEvent.TYPE,
+      AccountOpenedIntegrationEvent.VERSION,
+      aggregateId,
+      payload,
+      correlationId,
+      causationId
+    );
   }
 }

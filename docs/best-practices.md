@@ -254,7 +254,7 @@ The Unit of Work defines the **transaction boundary** for a command execution.
 **Key points**
 
 - Wraps the entire command handler execution: aggregate load, domain method call, save, domain event dispatch — all inside one transaction.
-- On commit: all changes persist and domain event handlers execute.
+- Domain event handlers execute before the commit, inside the transaction; on commit all changes persist, theirs included.
 - On rollback: no state persisted, no events published.
 - If the command handler throws a `DomainError`, the bus converts it to `Result.failed()`, domain events are discarded, and the transaction rolls back — any write the handler made before the rejection is not persisted. The caller still receives the failed `Result`, not an exception.
 - The transaction boundary is the command. Never let a transaction span multiple commands.
@@ -423,8 +423,8 @@ sequenceDiagram
     participant Handler as QueryHandler
     participant ReadRepo as ReadRepository
 
+    Note over API: new Query(...) validates input<br/>(throws ValidationErrors)
     API->>Bus: ask(query)
-    Note over Bus: validate input
     Bus->>Handler: handle(query)
     Handler->>ReadRepo: find projection
     ReadRepo-->>Handler: DTO | null

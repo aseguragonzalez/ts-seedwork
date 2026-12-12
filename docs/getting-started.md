@@ -28,10 +28,10 @@ class AccountId extends ValueObject {
 
 class AccountOpened extends BaseDomainEvent<{ accountId: string; balance: number }> {
   static create(accountId: string, balance: number) {
-    return new AccountOpened({ accountId, balance });
+    return new AccountOpened(accountId, { accountId, balance });
   }
-  private constructor(payload: { accountId: string; balance: number }) {
-    super(payload);
+  private constructor(aggregateId: string, payload: { accountId: string; balance: number }) {
+    super(aggregateId, payload);
   }
 }
 
@@ -98,7 +98,7 @@ class OpenAccountCommand extends Command {
 class OpenAccountHandler implements CommandHandler<OpenAccountCommand> {
   constructor(private readonly repository: BankAccountRepository) {}
 
-  async execute(command: OpenAccountCommand): Promise<void> {
+  async handle(command: OpenAccountCommand): Promise<void> {
     const id = new AccountId(command.accountId);
     const account = BankAccount.open(id, command.balance);
     await this.repository.save(account); // publishes AccountOpened automatically
@@ -108,22 +108,30 @@ class OpenAccountHandler implements CommandHandler<OpenAccountCommand> {
 
 ## 5. Wire the bus
 
-Use `CommandBusBuilder` at the composition root. Wrap the repository with `DomainEventPublishingRepository` so domain events are published transparently after every `save`. Builder declaration order sets the decorator stack — first declared is outermost.
+Use `CommandBusBuilder` at the composition root. Wrap the repository with `DomainEventPublishingRepository` so domain events are published to the `DeferredDomainEventBus` after every `save`. Builder declaration order sets the decorator stack — first declared is outermost.
 
 ```typescript
-import { CommandBusBuilder, DomainEventPublishingRepository } from '@aseguragonzalez/ts-seedwork';
+import {
+  CommandBusBuilder,
+  DeferredDomainEventBus,
+  DomainEventPublishingRepository,
+} from '@aseguragonzalez/ts-seedwork';
 
-const repository = new DomainEventPublishingRepository(new BankAccountRepositoryImpl(), myEventPublisher);
+const domainEventBus = new DeferredDomainEventBus();
+const repository = new DomainEventPublishingRepository(new BankAccountRepositoryImpl(), domainEventBus);
 
 const bus = new CommandBusBuilder()
   .register(OpenAccountCommand, new OpenAccountHandler(repository))
   .withTransaction(unitOfWork)
+  .withDomainEventCoordination(domainEventBus)
   .build();
 ```
 
+`DeferredDomainEventBus` only buffers what the repository publishes; `withDomainEventCoordination` is the step that dispatches the buffer to the subscribed handlers after the command succeeds (inside the transaction, because it is declared after `withTransaction`) or discards it when the command fails. A process that serves concurrent requests passes a scoped `DomainEventBusContext` to the bus — see the example's `composition-root.ts`.
+
 ## 6. Dispatch
 
-Commands return `Result` — domain errors are caught and converted automatically.
+Commands return `Result` — a `DomainError` thrown by the handler becomes `Result.failed`. Invalid input never gets this far: the command constructor throws `ValidationErrors`.
 
 ```typescript
 const result = await bus.dispatch(new OpenAccountCommand('acc-1', 1000));

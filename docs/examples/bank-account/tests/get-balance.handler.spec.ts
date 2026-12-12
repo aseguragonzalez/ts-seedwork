@@ -4,6 +4,7 @@ import {
   DomainEventPublishingRepository,
   RegistryCommandBus,
   RegistryQueryBus,
+  ValidationErrors,
 } from '@aseguragonzalez/ts-seedwork';
 
 import { GetBalanceHandler } from '../application/get-balance/get-balance.handler.js';
@@ -47,5 +48,9 @@ describe('GetBalanceHandler', () => {
     const result = await queryBus.ask<BalanceData>(new GetBalanceQuery('unknown'));
 
     expect(result.isNothing()).toBe(true);
+  });
+
+  it('throws ValidationErrors when the account ID is empty', () => {
+    expect(() => new GetBalanceQuery('')).toThrow(ValidationErrors);
   });
 });
