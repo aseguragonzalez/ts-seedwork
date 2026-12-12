@@ -421,24 +421,24 @@ Declaring `.withDomainEventCoordination()` before `.withTransaction()` reverses 
 
 - **Role:** Outbox-backed implementations of `IntegrationEventPublisher` and `TaskScheduler`. Each call only saves a record through a repository port; delivery is a separate process (see [Architecture](architecture.md), sections 2.5 Publisher and 2.7 Worker).
 - **Ports you implement:**
-  - `IntegrationEventOutboxRepository` — `save(event)`, `findPending(limit?)`, `markAsPublished(id)`, `markAsFailed(id, error)`; records are `IntegrationEventOutboxRecord` with `status: OutboxStatus` (`'pending' | 'published' | 'failed'`).
-  - `TaskOutboxRepository` — `save(task)`, `findPending(limit?)`, `markAsDelivered(id)`, `markAsFailed(id, error)`; records are `TaskOutboxRecord` with status `'pending' | 'delivered' | 'failed'`.
+  - `IntegrationEventOutboxRepository` — `save(event)`, `findPending(limit?)`, `markAsPublished(id)`, `markAsFailed(id, error)`; records are `IntegrationEventOutboxRecord`: `{ id, event, status: OutboxStatus ('pending' | 'published' | 'failed'), attempts, lastError?, createdAt, publishedAt? }`.
+  - `TaskOutboxRepository` — `save(task)`, `findPending(limit?)`, `markAsDelivered(id)`, `markAsFailed(id, error)`; records are `TaskOutboxRecord`: `{ id, task, status ('pending' | 'delivered' | 'failed'), attempts, lastError?, createdAt, deliveredAt? }`. The status type isn't exported; use the literals.
 - **Usage:** `new OutboxIntegrationEventPublisher(integrationEventOutboxRepository)` and `new OutboxTaskScheduler(taskOutboxRepository)`. The outbox repositories write to the same database, through the same `UnitOfWork` session, as the aggregate repositories — that is what makes the outbox atomic. The package ships no publisher or worker loop; `findPending`/`mark*` are the methods that loop uses.
 
 ---
 
 ## Testing
 
-Exported from `@aseguragonzalez/ts-seedwork/testing`. Each double implements the port it replaces plus a spy interface with a `reset()` method.
+Exported from `@aseguragonzalez/ts-seedwork/testing`. Each double implements the port it replaces plus an exported spy interface (the type to declare a test variable with); every spy interface has `reset()`.
 
-| Class                                      | Replaces                           | Inspect with                                                                |
-| ------------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------- |
-| `InMemoryRepository<TId, TAggregate>`      | `Repository<TId, TAggregate>`      | `all`                                                                       |
-| `DeferredDomainEventBusSpy`                | `DomainEventBus`                   | `pending` (buffered, not yet dispatched)                                    |
-| `InMemoryIntegrationEventPublisher`        | `IntegrationEventPublisher`        | `published`                                                                 |
-| `InMemoryTaskScheduler`                    | `TaskScheduler`                    | `scheduled`; `register(type, handler)` + `executeScheduled()` run the tasks |
-| `InMemoryIntegrationEventOutboxRepository` | `IntegrationEventOutboxRepository` | `all`                                                                       |
-| `InMemoryTaskOutboxRepository`             | `TaskOutboxRepository`             | `all`                                                                       |
+| Class                                      | Spy interface (extends the port)                                           | Members beyond the port                                                                                          |
+| ------------------------------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `InMemoryRepository<TId, TAggregate>`      | `RepositorySpy<TId, TAggregate>` (`Repository<TId, TAggregate>`)           | `all`, `reset()`                                                                                                 |
+| `DeferredDomainEventBusSpy`                | `DomainEventBusSpy` (`DomainEventBus`)                                     | `pending` (buffered, not yet dispatched), `reset()` (also drops the subscriptions)                               |
+| `InMemoryIntegrationEventPublisher`        | `IntegrationEventPublisherSpy` (`IntegrationEventPublisher`)               | `published`, `reset()`                                                                                           |
+| `InMemoryTaskScheduler`                    | `TaskSchedulerSpy` (`TaskScheduler`)                                       | `scheduled`, `register(taskType, handler)`, `executeScheduled()` (runs each task's handler by `type`), `reset()` |
+| `InMemoryIntegrationEventOutboxRepository` | `IntegrationEventOutboxRepositorySpy` (`IntegrationEventOutboxRepository`) | `all`, `reset()`                                                                                                 |
+| `InMemoryTaskOutboxRepository`             | `TaskOutboxRepositorySpy` (`TaskOutboxRepository`)                         | `all`, `reset()`                                                                                                 |
 
 - **`InMemoryRepository` stores the aggregate as saved, events included.** Behind a `DomainEventPublishingRepository`, the next command that loads it publishes those events again. Subclass it and override `save` to store the `reconstitute`d form (as the example's `InMemoryBankAccountRepository` does), or use it only where events are not dispatched.
 - **`InMemoryRepository` keys by `id.toString()`.** For a `ValueObject` id that is `ClassName(prop: value)`, so equal ids map to the same key; override `keyOf` for anything else.

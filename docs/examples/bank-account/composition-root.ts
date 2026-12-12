@@ -28,10 +28,9 @@ export function buildCommandBus() {
   const taskScheduler = new InMemoryTaskScheduler();
   taskScheduler.register(SendWelcomeEmailTask.TYPE, new SendWelcomeEmailTaskHandler());
 
-  // AsyncLocalDomainEventBusContext scopes the domain-event buffer per command dispatch, so a
-  // single DeferredDomainEventBus instance stays safe under concurrent dispatches. The entry
-  // point (here, the `.use(...)` step below) is responsible for opening that scope — the bus
-  // itself only ever reads whatever buffer is "current".
+  // The domain-event buffer and the unit of work's session both live in the async context, and the
+  // `.use(...)` step below opens a fresh scope for each dispatch, so the whole stack is safe under
+  // concurrent dispatches. The bus and the unit of work only read whatever scope is current.
   const domainEventContext = new AsyncLocalDomainEventBusContext();
   const domainEventBus = new DeferredDomainEventBus(domainEventContext);
   const unitOfWork = new InMemoryUnitOfWork();
@@ -47,7 +46,9 @@ export function buildCommandBus() {
     .register(OpenAccountCommand, new OpenAccountHandler(publishingRepository))
     .register(DepositMoneyCommand, new DepositMoneyHandler(publishingRepository))
     .register(WithdrawMoneyCommand, new WithdrawMoneyHandler(publishingRepository))
-    .use(inner => ({ dispatch: command => domainEventContext.run(() => inner.dispatch(command)) }))
+    .use(inner => ({
+      dispatch: command => unitOfWork.run(() => domainEventContext.run(() => inner.dispatch(command))),
+    }))
     // Declared after the scope and before the coordination step, so domain event handlers (and the
     // outbox writes they make) run inside the transaction, before the commit.
     .withTransaction(unitOfWork)

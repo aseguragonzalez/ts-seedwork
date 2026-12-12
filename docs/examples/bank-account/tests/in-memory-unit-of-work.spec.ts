@@ -12,11 +12,13 @@ describe('InMemoryUnitOfWork', () => {
     const unitOfWork = new InMemoryUnitOfWork();
     const repository = new InMemoryBankAccountRepository(unitOfWork);
 
-    await unitOfWork.createSession();
-    await repository.save(account);
-    expect(await repository.findById(id)).toBeNull();
+    await unitOfWork.run(async () => {
+      await unitOfWork.createSession();
+      await repository.save(account);
+      expect(await repository.findById(id)).toBeNull();
+      await unitOfWork.commit();
+    });
 
-    await unitOfWork.commit();
     expect(await repository.findById(id)).not.toBeNull();
   });
 
@@ -24,11 +26,43 @@ describe('InMemoryUnitOfWork', () => {
     const unitOfWork = new InMemoryUnitOfWork();
     const repository = new InMemoryBankAccountRepository(unitOfWork);
 
-    await unitOfWork.createSession();
-    await repository.save(account);
-    await unitOfWork.rollback();
+    await unitOfWork.run(async () => {
+      await unitOfWork.createSession();
+      await repository.save(account);
+      await unitOfWork.rollback();
+    });
 
     expect(await repository.findById(id)).toBeNull();
+  });
+
+  it('keeps the sessions of concurrent scopes apart', async () => {
+    const unitOfWork = new InMemoryUnitOfWork();
+    const repository = new InMemoryBankAccountRepository(unitOfWork);
+    const other = BankAccount.open(new BankAccountId('acc-2'), 'Bob', new Money(5, 'EUR'));
+    let release!: () => void;
+    const committed = new Promise<void>(resolve => (release = resolve));
+
+    await Promise.all([
+      unitOfWork.run(async () => {
+        await unitOfWork.createSession();
+        await repository.save(account);
+        await committed;
+        await unitOfWork.commit();
+      }),
+      unitOfWork.run(async () => {
+        await unitOfWork.createSession();
+        await repository.save(other);
+        await unitOfWork.rollback();
+        release();
+      }),
+    ]);
+
+    expect(await repository.findById(id)).not.toBeNull();
+    expect(await repository.findById(new BankAccountId('acc-2'))).toBeNull();
+  });
+
+  it('throws when a session is opened outside run()', async () => {
+    await expect(new InMemoryUnitOfWork().createSession()).rejects.toThrow('outside of run()');
   });
 
   it('stores the aggregate without its domain events', async () => {

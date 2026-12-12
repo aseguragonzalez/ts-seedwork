@@ -49,6 +49,20 @@ describe('Composition root — OpenAccountCommand end-to-end', () => {
     expect(balance.value?.amount).toBe(150);
   });
 
+  it('keeps the writes of a command when a concurrent one fails', async () => {
+    const { commandBus, queryBus } = buildCommandBus();
+
+    const [ok, failed] = await Promise.all([
+      commandBus.dispatch(new OpenAccountCommand('acc-1', 'Alice', 10, 'EUR')),
+      commandBus.dispatch(new DepositMoneyCommand('unknown', 5, 'EUR')),
+    ]);
+
+    expect(ok.isOk()).toBe(true);
+    expect(failed.isFailed()).toBe(true);
+    const balance = await queryBus.ask<BalanceData>(new GetBalanceQuery('acc-1'));
+    expect(balance.isJust()).toBe(true);
+  });
+
   it('does not publish integration events when the command returns a domain failure', async () => {
     const { commandBus, integrationEventPublisher } = buildCommandBus();
 
