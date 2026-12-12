@@ -43,6 +43,14 @@ Paths below are relative to `docs/`; `example/` means `examples/bank-account/`.
 | Tests                                     | `example/tests/`                                                                                                                                               | component-reference "Testing"                                                                                |
 | Choosing event, integration event or task | -                                                                                                                                                              | best-practices 4.4 (decision guide)                                                                          |
 
+Integration events and background tasks are written to the outbox inside the command's transaction; nothing is
+promoted automatically, and side effects outside the database always go through a background task. When the command
+changes an aggregate, the `DomainEventHandler` reacting to that aggregate's domain event publishes or schedules them
+(the event's `id` becomes their `causationId`), as `example/application/account-opened.domain-event-handler.ts`
+shows. When the command changes no aggregate (a stateless request, an erasure, a fan-out into tasks), the command
+handler publishes or schedules directly. A domain event handler may load and change another aggregate of the same
+bounded context in the same transaction; to reach another bounded context it publishes an integration event.
+
 ## Where order matters
 
 Wiring a command bus with `CommandBusBuilder`: the first declared step is the outermost. Declare, in this order:
