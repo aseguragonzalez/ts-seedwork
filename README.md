@@ -71,8 +71,6 @@ The settings apply once the folder is trusted. Each clone installs the plugin on
 claude plugin install ts-seedwork@ts-seedwork --scope project
 ```
 
-Or, interactively: `/plugin install ts-seedwork --marketplace aseguragonzalez/ts-seedwork`.
-
 The skill reads the docs from the installed package, so they match the version the repository depends on. Its eval suite is in `claude-plugin/evals/` (`claude plugin eval ./claude-plugin --scaffold --allow-tools Write Edit`; it runs each case with and without the plugin).
 
 ## What's included

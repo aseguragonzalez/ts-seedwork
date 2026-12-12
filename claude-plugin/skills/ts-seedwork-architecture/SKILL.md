@@ -29,32 +29,34 @@ the repository already has code, follow its existing conventions first and use t
 
 Paths below are relative to `docs/`; `example/` means `examples/bank-account/`.
 
-| Task                                      | Example files                                                                                              | Guide sections                                                                                               |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| New command                               | `example/application/open-account/`, `example/tests/open-account.handler.spec.ts`                          | coding-standards "Command / Query", "CommandHandler / QueryHandler"; best-practices 3.1, 3.5, 3.7            |
-| New query                                 | `example/application/get-balance/`, `example/tests/get-balance.handler.spec.ts`                            | best-practices 3.2, 3.6; coding-standards "Repository Interface" (read ports)                                |
-| New aggregate, entity or value object     | `example/domain/bank-account.ts`, `money.ts`, `bank-account-id.ts`, `errors/`                              | best-practices 2.1-2.3; coding-standards "Domain Layer"                                                      |
-| New domain event and its handler          | `example/domain/events/`, `example/application/account-opened.domain-event-handler.ts`                     | best-practices 2.4, 4.1, 4.4; coding-standards "Domain Events", "DomainEventBus Wiring"                      |
-| Integration event                         | `example/application/account-opened.integration-event.ts`, `correlation-context.ts`                        | best-practices 4.2; coding-standards "Integration Events"; architecture 4 (correlation and causation)        |
-| Background task                           | `example/application/send-welcome-email/`, `example/tests/send-welcome-email.task-handler.spec.ts`         | best-practices 4.3; coding-standards "Background Tasks"; architecture 2.7                                    |
-| Outbox (publisher, worker)                | none; the example uses in-memory doubles                                                                   | component-reference "OutboxIntegrationEventPublisher / OutboxTaskScheduler"; architecture 2.5, 2.7, 3.1, 3.3 |
-| Repository or unit of work                | `example/domain/bank-account.repository.ts`, `example/infrastructure/in-memory-bank-account.repository.ts` | component-reference "Repository", "UnitOfWork", "TransactionalCommandBus", "DomainEventPublishingRepository" |
-| Composition root, bus wiring              | `example/composition-root.ts`                                                                              | coding-standards "CommandBus Stack"; component-reference "CommandBusBuilder"                                 |
-| Tests                                     | `example/tests/`                                                                                           | component-reference "Testing"                                                                                |
-| Choosing event, integration event or task | -                                                                                                          | best-practices 4.4 (decision guide)                                                                          |
+| Task                                      | Example files                                                                                                                                                  | Guide sections                                                                                               |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| New command                               | `example/application/open-account/`, `example/tests/open-account.handler.spec.ts`                                                                              | coding-standards "Command / Query", "CommandHandler / QueryHandler"; best-practices 3.1, 3.5, 3.7            |
+| New query                                 | `example/application/get-balance/`, `example/tests/get-balance.handler.spec.ts`                                                                                | best-practices 3.2, 3.6; coding-standards "Repository Interface" (read ports)                                |
+| New aggregate, entity or value object     | `example/domain/bank-account.ts`, `money.ts`, `bank-account-id.ts`, `errors/`                                                                                  | best-practices 2.1-2.3; coding-standards "Domain Layer"                                                      |
+| New domain event and its handler          | `example/domain/events/`, `example/application/account-opened.domain-event-handler.ts`                                                                         | best-practices 2.4, 4.1, 4.4; coding-standards "Domain Events", "DomainEventBus Wiring"                      |
+| Integration event                         | `example/application/account-opened.integration-event.ts`, `correlation-context.ts`                                                                            | best-practices 4.2; coding-standards "Integration Events"; architecture 4 (correlation and causation)        |
+| Background task                           | `example/application/send-welcome-email/`, `example/tests/send-welcome-email.task-handler.spec.ts`                                                             | best-practices 4.3; coding-standards "Background Tasks"; architecture 2.7                                    |
+| Outbox (publisher, worker)                | none; the example uses in-memory doubles                                                                                                                       | component-reference "OutboxIntegrationEventPublisher / OutboxTaskScheduler"; architecture 2.5, 2.7, 3.1, 3.3 |
+| Repository or unit of work                | `example/domain/bank-account.repository.ts`, `example/infrastructure/in-memory-bank-account.repository.ts`, `example/infrastructure/in-memory-unit-of-work.ts` | component-reference "Repository", "UnitOfWork", "TransactionalCommandBus", "DomainEventPublishingRepository" |
+| Composition root, bus wiring              | `example/composition-root.ts`                                                                                                                                  | coding-standards "CommandBus Stack"; component-reference "CommandBusBuilder"                                 |
+| Tests                                     | `example/tests/`                                                                                                                                               | component-reference "Testing"                                                                                |
+| Choosing event, integration event or task | -                                                                                                                                                              | best-practices 4.4 (decision guide)                                                                          |
 
 ## Where order matters
 
 Wiring a command bus with `CommandBusBuilder`: the first declared step is the outermost. Declare, in this order:
 
-1. `.use(...)` that opens the per-request `DomainEventBusContext` scope, when you have one, so the coordinator reads
-   the scoped buffer.
+1. `.use(...)` that opens the per-request async scope, when you have one: the `DomainEventBusContext` buffer and,
+   when the unit of work keeps its session in the async context, that session. Concurrent commands then never share
+   either.
 2. `.withTransaction(unitOfWork)`, so everything below it runs before the commit.
 3. `.withDomainEventCoordination(domainEventBus)`, so domain event handlers, and the outbox writes they make, run
    inside that transaction.
 
-Adding a domain event handler: subscribe it on the `DeferredDomainEventBus` in the composition root, the same
-instance the `DomainEventPublishingRepository` publishes to.
+Adding a domain event handler: subscribe it on the `DeferredDomainEventBus` in the composition root. The
+`DomainEventPublishingRepository` has to publish into the same buffer, so it uses that bus, or another publisher over
+the same `DomainEventBusContext`.
 
 ## Gotchas
 
@@ -72,7 +74,8 @@ instance the `DomainEventPublishingRepository` publishes to.
   surfaces as an exception; validate query input in the query constructor.
 - The domain event bus routes by the event's exact class: a handler subscribed to a base class doesn't receive
   subclasses.
-- The package is ESM-only (its `exports` map has no `require` condition), so the consuming project needs
-  `"type": "module"` with `NodeNext` resolution, and relative imports end in `.js`.
+- The package is ESM-only (its `exports` map has no `require` condition), so it can't be `require()`d. A project
+  compiled by `tsc` for Node uses `"type": "module"` with `NodeNext`, where relative imports end in `.js`; bundler
+  resolution works too.
 - The outbox repositories have to write through the unit of work's session; otherwise the outbox record isn't atomic
   with the aggregate.
