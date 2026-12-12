@@ -1,6 +1,6 @@
 # Component Reference
 
-All components are exported from the package root (`@aseguragonzalez/ts-seedwork`).
+Everything below is exported from the package root (`@aseguragonzalez/ts-seedwork`), except the in-memory test doubles in [Testing](#testing), which come from `@aseguragonzalez/ts-seedwork/testing`.
 
 ---
 
@@ -9,7 +9,7 @@ All components are exported from the package root (`@aseguragonzalez/ts-seedwork
 ### `Logger`
 
 - **Role:** Cross-cutting logging port.
-- **Methods:** `debug`, `info`, `warn`, `error`, `fatal`. Each takes `(message: string, ...extras)`.
+- **Methods:** `debug`, `info`, `warn` take `(message: string, extra?: Record<string, unknown>)`; `error` and `fatal` take `(message: string, error: Error, extra?: Record<string, unknown>)`.
 - **Usage:** Inject into handlers or infrastructure implementations; implement with your logging library.
 
 ---
@@ -19,7 +19,7 @@ All components are exported from the package root (`@aseguragonzalez/ts-seedwork
 ### `Entity<ID>`
 
 - **Role:** Base class for DDD entities. Identity over attributes — two entities are equal when they share the same `id`, regardless of other properties.
-- **Usage:** Extend with your entity class. The `id` property is `public readonly`. Pass the id to `super(id)`. Throws if `id` is falsy.
+- **Usage:** Extend with your entity class. The `id` property is `public readonly`. Pass the id to `super(id)`. Throws if `id` is `null` or `undefined`.
 - **Key methods:** `equals(other: Entity<ID>): boolean` — delegates to `id.equals(otherId)` when `id` has an `equals` method (e.g. a `ValueObject` ID), falls back to `===` otherwise.
 
 ```typescript
@@ -46,20 +46,24 @@ class Transaction extends Entity<TransactionId> {
 class BankAccount extends AggregateRoot<BankAccountId> {
   private constructor(
     id: BankAccountId,
+    public readonly owner: string,
     public readonly balance: Money,
-    events: ReadonlyArray<DomainEvent> = []
+    events: ReadonlyArray<TypedDomainEvent<Record<string, unknown>>> = []
   ) {
     super(id, events);
+    this.validate();
   }
 
-  static open(id: BankAccountId, balance: Money): BankAccount {
-    const event = AccountOpened.create(id.value, balance);
-    return new BankAccount(id, balance, [event]);
+  protected validate(): void {}
+
+  static open(id: BankAccountId, owner: string, balance: Money): BankAccount {
+    const event = AccountOpened.create(id.value, owner, balance);
+    return new BankAccount(id, owner, balance, [event]);
   }
 
   deposit(amount: Money): BankAccount {
     const event = MoneyDeposited.create(this.id.value, amount);
-    return new BankAccount(this.id, this.balance.add(amount), [...this.getDomainEvents(), event]);
+    return new BankAccount(this.id, this.owner, this.balance.add(amount), [...this.getDomainEvents(), event]);
   }
 }
 ```
@@ -67,12 +71,12 @@ class BankAccount extends AggregateRoot<BankAccountId> {
 The handler pattern after this design:
 
 ```typescript
-const account = await repository.findById(id);
+const account = await repository.findById(id); // null when absent: throw a DomainError such as AccountNotFoundError
 const updated = account.deposit(amount); // returns new instance with accumulated event
 await repository.save(updated); // DomainEventPublishingRepository publishes events
 ```
 
-**Important — `reconstitute` pattern:** When loading an aggregate from persistence, always reconstitute it without domain events (events have already been published). Define a `static reconstitute(...)` factory that passes an empty events list. The repository's `save` implementation should store the reconstituted form. This ensures each command execution starts with a clean event slate and `getDomainEvents()` only returns events raised during the current operation.
+**Important — `reconstitute` pattern:** When loading an aggregate from persistence, always reconstitute it without domain events (events have already been published). Define a `static reconstitute(...)` factory that passes an empty events list. The repository's `save` implementation should store the reconstituted form (or persist only the state, and rebuild with `reconstitute` in `findById`). Otherwise the next command loads an aggregate that still carries old events, its `save` publishes them again, and their handlers run a second time. This ensures each command execution starts with a clean event slate and `getDomainEvents()` only returns events raised during the current operation.
 
 ```typescript
 static reconstitute(id: BankAccountId, owner: string, balance: Money): BankAccount {
@@ -111,9 +115,9 @@ class Money extends ValueObject {
 
 ### `DomainEvent` / `TypedDomainEvent` / `BaseDomainEvent`
 
-- **`DomainEvent`** — base interface: `{ readonly id: string; readonly occurredAt: Date }`. Used as the base constraint for event handlers.
+- **`DomainEvent`** — base interface: `{ readonly id: string; readonly aggregateId: string; readonly occurredAt: Date }`. Used as the base constraint for event handlers.
 - **`TypedDomainEvent<TPayload>`** — extends `DomainEvent` adding `readonly payload: TPayload`. Used by concrete handlers for compile-time typed access to event data.
-- **`BaseDomainEvent<TPayload>`** — abstract class implementing `TypedDomainEvent<TPayload>`. Constructor: `(payload: TPayload, id?: string, occurredAt?: Date)` — `id` defaults to `crypto.randomUUID()`, `occurredAt` defaults to `new Date()`.
+- **`BaseDomainEvent<TPayload>`** — abstract class implementing `TypedDomainEvent<TPayload>`. Constructor: `(aggregateId: string, payload: TPayload, id?: string, occurredAt?: Date)` — `id` defaults to `crypto.randomUUID()`, `occurredAt` defaults to `new Date()`.
 - **Usage:** Extend `BaseDomainEvent<TPayload>` per event type with a typed payload alias. Use a `private constructor` and a `static create(...)` factory. Name events in past tense. Keep payload serializable (primitives only).
 
 ```typescript
@@ -121,10 +125,10 @@ type MoneyDepositedPayload = { accountId: string; amount: number; currency: stri
 
 class MoneyDeposited extends BaseDomainEvent<MoneyDepositedPayload> {
   static create(accountId: string, amount: Money): MoneyDeposited {
-    return new MoneyDeposited({ accountId, amount: amount.amount, currency: amount.currency });
+    return new MoneyDeposited(accountId, { accountId, amount: amount.amount, currency: amount.currency });
   }
-  private constructor(payload: MoneyDepositedPayload) {
-    super(payload);
+  private constructor(aggregateId: string, payload: MoneyDepositedPayload) {
+    super(aggregateId, payload);
   }
 }
 ```
@@ -136,6 +140,7 @@ class MoneyDeposited extends BaseDomainEvent<MoneyDepositedPayload> {
 - **Role:** Collection-like port for an aggregate. Defined in the domain layer; implemented in infrastructure.
 - **Methods:** `findById(id: ID): Promise<T | null>`, `save(entity: T): Promise<void>`, `deleteById(id: ID): Promise<void>`.
 - **Usage:** Define a typed sub-interface per aggregate in the domain layer. Implement in infrastructure.
+- **Events are published by the decorator, not the repository:** wrap the implementation in [`DomainEventPublishingRepository`](#domaineventpublishingrepositoryid-t).
 
 ```typescript
 // domain/bank-account.repository.ts
@@ -148,7 +153,7 @@ export interface BankAccountRepository extends Repository<BankAccountId, BankAcc
 
 - **Role:** Transaction boundary port. Defined in domain; implemented in infrastructure.
 - **Methods:** `createSession(): Promise<void>`, `commit(): Promise<void>`, `rollback(): Promise<void>`.
-- **Usage:** Implement for your persistence mechanism (DB transaction, etc.). Used by `TransactionalCommandBus`.
+- **Usage:** Implement for your persistence mechanism (DB transaction, etc.); the implementation depends on each project's database and driver. Used by `TransactionalCommandBus`. The example's `InMemoryUnitOfWork` is a stand-in that stages writes until `commit()`. The repositories and the outbox repositories must write through the session `createSession()` opened, or their writes fall outside the transaction.
 
 ---
 
@@ -194,6 +199,15 @@ res.status(204).send();
 - **`CommandHandler<TCommand>`** — `handle(command: TCommand): Promise<void>`.
 - **`CommandBus`** — `dispatch(command: Command): Promise<Result>`. The entry point for write operations.
 - **Usage:** One command class and one handler per write use case. Commands carry intent and primitives — no domain objects at the port boundary when avoidable.
+- **`CommandBusMiddleware`** — `(inner: CommandBus) => CommandBus`, the factory shape `CommandBusBuilder.use()` takes.
+
+---
+
+### `ValidationErrors` / `ValidationErrorDetail`
+
+- **`ValidationErrors`** — `Error` subclass thrown by a `Command` or `Query` constructor: `new ValidationErrors(errors: ValidationErrorDetail[])`. `errors` holds every failure, and `message` joins their messages with `; `.
+- **`ValidationErrorDetail`** — `{ code: string; message: string }`.
+- **Not converted by the buses:** only `DomainError` becomes `Result.failed`. A `ValidationErrors` is thrown before `dispatch`/`ask` is called, so the entry point catches it (typically mapping to 400).
 
 ---
 
@@ -220,6 +234,8 @@ return res.json(result.value);
 - **`QueryHandler<TQuery, T>`** — `handle(query: TQuery): Promise<Maybe<T>>`.
 - **`QueryBus`** — `ask<T>(query: Query): Promise<Maybe<T>>`. Entry point for reads.
 - **Usage:** One query class and one handler per read use case. Handlers return plain projection types — never domain entities.
+- **`QueryBusMiddleware`** — `(inner: QueryBus) => QueryBus`, the factory shape `QueryBusBuilder.use()` takes.
+- **No error mapping on the query side:** `RegistryQueryBus` does not convert `DomainError` to anything — a `DomainError` thrown in a query handler (for example by a value object built from an invalid id) propagates as an exception. Validate query input in the `Query` constructor.
 
 ---
 
@@ -261,7 +277,7 @@ type OrderCreatedPayload = { orderId: string; total: number };
 
 class OrderCreated extends BaseIntegrationEvent<OrderCreatedPayload> {
   constructor(aggregateId: string, payload: OrderCreatedPayload, correlationId: string) {
-    super('orders.order.created', '1.0', aggregateId, payload, correlationId);
+    super('orders.order.created', '1', aggregateId, payload, correlationId);
   }
 }
 
@@ -287,7 +303,7 @@ type SendWelcomeEmailPayload = { accountId: string; owner: string };
 
 class SendWelcomeEmailTask extends BaseBackgroundTask<SendWelcomeEmailPayload> {
   constructor(payload: SendWelcomeEmailPayload, correlationId: string) {
-    super('send-welcome-email', payload, correlationId);
+    super('banking.send-welcome-email', payload, correlationId);
   }
 }
 
@@ -306,6 +322,7 @@ class SendWelcomeEmailHandler implements TaskHandler<SendWelcomeEmailTask> {
 
 - **Role:** `CommandBus` implementation. Routes commands to handlers via an in-process registry keyed by command constructor.
 - **Usage:** `register(CommandClass, handler)` to wire handlers; `dispatch(command)` to execute.
+- **Behaviour:** a `DomainError` thrown by the handler becomes `Result.failed([{ code, description }])`; any other exception propagates. Dispatching a command with no registered handler throws.
 
 ---
 
@@ -327,10 +344,17 @@ class SendWelcomeEmailHandler implements TaskHandler<SendWelcomeEmailTask> {
 
 ---
 
+### `DomainEventCoordinatorCommandBus`
+
+- **Role:** `CommandBus` decorator. After the inner bus returns `Result.ok()` it calls `DomainEventBus.dispatch()`; after `Result.failed()` it calls `discard()`. An exception propagates without either call.
+- **Usage:** Add it with `CommandBusBuilder.withDomainEventCoordination(domainEventBus)`. Without it, `DeferredDomainEventBus` only buffers: no domain event handler runs.
+
+---
+
 ### `DomainEventPublishingRepository<ID, T>`
 
 - **Role:** `Repository` decorator that publishes domain events after every `save`. Keeps use-case handlers free of event-publishing logic.
-- **Usage:** Wrap any `Repository` implementation with a `DomainEventBusPublisher`. The decorator calls `publisher.publish(entity.getDomainEvents())` after the inner `save` completes. `delete` and `getById` delegate without side effects — if deletion has domain significance, model it as an aggregate operation and call `save` before (or instead of) `delete`.
+- **Usage:** Wrap any `Repository` implementation with a `DomainEventBusPublisher`. The decorator calls `publisher.publish(entity.getDomainEvents())` after the inner `save` completes. `deleteById` and `findById` delegate without side effects — if deletion has domain significance, model it as an aggregate operation and call `save` before (or instead of) `delete`.
 
 ```typescript
 const publisher: DomainEventBusPublisher = new DeferredDomainEventBus(domainEventBusContext);
@@ -342,6 +366,9 @@ class DepositMoneyHandler implements CommandHandler<DepositMoneyCommand> {
 
   async handle(command: DepositMoneyCommand): Promise<void> {
     const account = await this.repository.findById(new BankAccountId(command.accountId));
+    if (!account) {
+      throw new AccountNotFoundError(command.accountId);
+    }
     const updated = account.deposit(new Money(command.amount, command.currency));
     await this.repository.save(updated); // decorator publishes events transparently
   }
@@ -379,3 +406,39 @@ With this stack, each dispatch:
 3. Executes the handler (`registry`) — `DomainError` maps to `Result.failed`; other exceptions propagate
 
 Validation happens at construction time — `new OpenAccountCommand(...)` throws `ValidationErrors` immediately if the input is invalid, before the command ever reaches the bus.
+
+Declaring `.withDomainEventCoordination()` before `.withTransaction()` reverses the nesting: domain event handlers would then run after the commit, outside the transaction. When the `DeferredDomainEventBus` uses a scoped `DomainEventBusContext`, the step that opens the scope (`.use(...)`) goes first, so the coordinator runs inside it — see the example's `composition-root.ts`.
+
+---
+
+### `QueryBusBuilder`
+
+- **Role:** Fluent builder for a `QueryBus`: `.register(QueryClass, handler)`, `.use(factory)` for `QueryBusMiddleware`, `.build()`. Same ordering rule as `CommandBusBuilder` (first declared is outermost). No transaction or event steps — queries have no side effects.
+
+---
+
+### `OutboxIntegrationEventPublisher` / `OutboxTaskScheduler`
+
+- **Role:** Outbox-backed implementations of `IntegrationEventPublisher` and `TaskScheduler`. Each call only saves a record through a repository port; delivery is a separate process (see [Architecture](architecture.md), sections 2.5 Publisher and 2.7 Worker).
+- **Ports you implement:**
+  - `IntegrationEventOutboxRepository` — `save(event)`, `findPending(limit?)`, `markAsPublished(id)`, `markAsFailed(id, error)`; records are `IntegrationEventOutboxRecord`: `{ id, event, status: OutboxStatus ('pending' | 'published' | 'failed'), attempts, lastError?, createdAt, publishedAt? }`.
+  - `TaskOutboxRepository` — `save(task)`, `findPending(limit?)`, `markAsDelivered(id)`, `markAsFailed(id, error)`; records are `TaskOutboxRecord`: `{ id, task, status ('pending' | 'delivered' | 'failed'), attempts, lastError?, createdAt, deliveredAt? }`. The status type isn't exported; use the literals.
+- **Usage:** `new OutboxIntegrationEventPublisher(integrationEventOutboxRepository)` and `new OutboxTaskScheduler(taskOutboxRepository)`. The outbox repositories write to the same database, through the same `UnitOfWork` session, as the aggregate repositories — that is what makes the outbox atomic. The package ships no publisher or worker loop; `findPending`/`mark*` are the methods that loop uses.
+
+---
+
+## Testing
+
+Exported from `@aseguragonzalez/ts-seedwork/testing`. Each double implements the port it replaces plus an exported spy interface (the type to declare a test variable with); every spy interface has `reset()`.
+
+| Class                                      | Spy interface (extends the port)                                           | Members beyond the port                                                                                          |
+| ------------------------------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `InMemoryRepository<TId, TAggregate>`      | `RepositorySpy<TId, TAggregate>` (`Repository<TId, TAggregate>`)           | `all`, `reset()`                                                                                                 |
+| `DeferredDomainEventBusSpy`                | `DomainEventBusSpy` (`DomainEventBus`)                                     | `pending` (buffered, not yet dispatched), `reset()` (also drops the subscriptions)                               |
+| `InMemoryIntegrationEventPublisher`        | `IntegrationEventPublisherSpy` (`IntegrationEventPublisher`)               | `published`, `reset()`                                                                                           |
+| `InMemoryTaskScheduler`                    | `TaskSchedulerSpy` (`TaskScheduler`)                                       | `scheduled`, `register(taskType, handler)`, `executeScheduled()` (runs each task's handler by `type`), `reset()` |
+| `InMemoryIntegrationEventOutboxRepository` | `IntegrationEventOutboxRepositorySpy` (`IntegrationEventOutboxRepository`) | `all`, `reset()`                                                                                                 |
+| `InMemoryTaskOutboxRepository`             | `TaskOutboxRepositorySpy` (`TaskOutboxRepository`)                         | `all`, `reset()`                                                                                                 |
+
+- **`InMemoryRepository` stores the aggregate as saved, events included.** Behind a `DomainEventPublishingRepository`, the next command that loads it publishes those events again. Subclass it and override `save` to store the `reconstitute`d form (as the example's `InMemoryBankAccountRepository` does), or use it only where events are not dispatched.
+- **`InMemoryRepository` keys by `id.toString()`.** For a `ValueObject` id that is `ClassName(prop: value)`, so equal ids map to the same key; override `keyOf` for anything else.

@@ -1,7 +1,7 @@
-import { buildCommandBus } from '../application/composition-root.js';
 import { DepositMoneyCommand } from '../application/deposit-money/deposit-money.command.js';
 import { OpenAccountCommand } from '../application/open-account/open-account.command.js';
 import { SendWelcomeEmailTask } from '../application/send-welcome-email/send-welcome-email.task.js';
+import { buildCommandBus } from '../composition-root.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

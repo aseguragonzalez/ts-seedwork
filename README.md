@@ -48,12 +48,13 @@ The [Component Reference](docs/component-reference.md) covers every class and in
 
 ## What's included
 
-| Layer              | Components                                                                                                                                                                                                                                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Shared**         | `Logger`                                                                                                                                                                                                                                                                                                                        |
-| **Domain**         | `Entity`, `AggregateRoot`, `ValueObject`, `BaseDomainEvent`, `Repository`, `UnitOfWork`, `DomainError`                                                                                                                                                                                                                          |
-| **Application**    | `Command`/`CommandBus`/`CommandHandler`, `Query`/`QueryBus`/`QueryHandler`, `Result`, `Maybe`, `DomainEventBusPublisher`/`DomainEventBusSubscriber`/`DomainEventBus`, `DomainEventBusContext`, `DomainEventHandler`, `IntegrationEvent`/`IntegrationEventHandler`/`IntegrationEventPublisher`, `BackgroundTask`/`TaskScheduler` |
-| **Infrastructure** | `RegistryCommandBus`, `RegistryQueryBus`, `TransactionalCommandBus`, `DomainEventCoordinatorCommandBus`, `DeferredDomainEventBus`, `DomainEventPublishingRepository`, `InMemoryRepository`, `InMemoryTaskScheduler`, `CommandBusBuilder`, `QueryBusBuilder`                                                                     |
+| Layer                                                | Components                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Shared**                                           | `Logger`                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **Domain**                                           | `Entity`, `AggregateRoot`, `ValueObject`, `BaseDomainEvent`, `Repository`, `UnitOfWork`, `DomainError`                                                                                                                                                                                                                                                                                                        |
+| **Application**                                      | `Command`/`CommandBus`/`CommandHandler`, `Query`/`QueryBus`/`QueryHandler`, `Result`, `Maybe`, `ValidationErrors`, `DomainEventBusPublisher`/`DomainEventBusSubscriber`/`DomainEventBus`, `DomainEventBusContext`, `DomainEventHandler`, `IntegrationEvent`/`BaseIntegrationEvent`/`IntegrationEventHandler`/`IntegrationEventPublisher`, `BackgroundTask`/`BaseBackgroundTask`/`TaskScheduler`/`TaskHandler` |
+| **Infrastructure**                                   | `RegistryCommandBus`, `RegistryQueryBus`, `TransactionalCommandBus`, `DomainEventCoordinatorCommandBus`, `DeferredDomainEventBus`, `DomainEventPublishingRepository`, `CommandBusBuilder`, `QueryBusBuilder`, `OutboxIntegrationEventPublisher`, `OutboxTaskScheduler`                                                                                                                                        |
+| **Testing** (`@aseguragonzalez/ts-seedwork/testing`) | `InMemoryRepository`, `DeferredDomainEventBusSpy`, `InMemoryIntegrationEventPublisher`, `InMemoryTaskScheduler`, `InMemoryIntegrationEventOutboxRepository`, `InMemoryTaskOutboxRepository`                                                                                                                                                                                                                   |
 
 ## Built with
 
@@ -83,7 +84,9 @@ Comprehensive guides are available in the [`docs/`](docs/) directory:
 
 - [Getting Started](docs/getting-started.md)
 - [Component Reference](docs/component-reference.md)
+- [Best Practices](docs/best-practices.md)
 - [Coding Standards](docs/coding-standards.md)
+- [Architecture](docs/architecture.md)
 - [Changelog](CHANGELOG.md)
 
 A complete [Bank Account example](docs/examples/bank-account/) demonstrates all patterns end-to-end.

@@ -1,6 +1,8 @@
 import { ValueObject } from '@aseguragonzalez/ts-seedwork';
 
-import { CurrencyMismatchError, InvalidAmountError, InvalidCurrencyError } from './errors.js';
+import { CurrencyMismatchError } from './errors/currency-mismatch.error.js';
+import { InvalidAmountError } from './errors/invalid-amount.error.js';
+import { InvalidCurrencyError } from './errors/invalid-currency.error.js';
 
 export class Money extends ValueObject {
   constructor(

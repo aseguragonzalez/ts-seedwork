@@ -9,7 +9,10 @@
 - `abstract class` for base types (`BaseDomainEvent`, `BaseIntegrationEvent`, etc.)
 - No `class` with public mutable state
 - Async/await throughout; no raw Promise chains
-- Barrel exports via `index.ts` per layer
+- No per-layer `index.ts` barrels: import from the file that defines the symbol. A barrel loads every module it
+  re-exports, so an entry point (a Cloud Function, a worker) pays the startup memory and time of code it never
+  uses. A package's public entry points are the exception — this library's `src/index.ts` and
+  `src/testing/index.ts` are what `@aseguragonzalez/ts-seedwork` and `/testing` export
 
 ## Do / Don't Overview
 
@@ -31,7 +34,7 @@
 ### Entity
 
 - Extend `Entity`; identity is typically a `ValueObject` subclass
-- Override `equals()` by identity only
+- Don't override `equals()`: the base compares by `id` (through `id.equals()` when the id is a `ValueObject`)
 - No setters; mutate state only through domain methods
 - Implement `protected validate(): void`; throw a `DomainError` subclass for invalid state; call `this.validate()` at the end of the constructor
 
@@ -68,7 +71,7 @@ class Email extends ValueObject {
 
   protected validate(): void {
     if (!this.value.includes('@')) {
-      throw new InvalidEmailException(this.value);
+      throw new InvalidEmailError(this.value);
     }
   }
 }
@@ -146,8 +149,10 @@ class AccountOpened extends BaseDomainEvent<AccountOpenedPayload> {
   as the read spans aggregates or needs its own projection.
 
 ```typescript
-interface AccountRepository extends Repository<AccountId, Account> {}
+interface BankAccountRepository extends Repository<BankAccountId, BankAccount> {}
 ```
+
+`Repository` only accepts an `AggregateRoot` subclass: an inner `Entity` is persisted through its aggregate's repository.
 
 ### Domain Errors
 
@@ -179,7 +184,9 @@ class AccountAlreadyExistsError extends DomainError {
 class OpenAccountCommand extends Command {
   constructor(
     readonly accountId: string,
-    readonly email: string
+    readonly owner: string,
+    readonly amount: number,
+    readonly currency: string
   ) {
     super();
     this.validate();
@@ -188,10 +195,10 @@ class OpenAccountCommand extends Command {
   protected validate(): void {
     const errors: ValidationErrorDetail[] = [];
     if (!this.accountId) {
-      errors.push({ code: 'accountId', message: 'accountId is required' });
+      errors.push({ code: 'INVALID_ACCOUNT_ID', message: 'Account ID is required' });
     }
-    if (!this.email) {
-      errors.push({ code: 'email', message: 'email is required' });
+    if (!this.owner) {
+      errors.push({ code: 'INVALID_OWNER', message: 'Owner is required' });
     }
     if (errors.length) {
       throw new ValidationErrors(errors);
@@ -212,8 +219,8 @@ class OpenAccountCommand extends Command {
   not on the query. `class GetBalanceQuery extends Query<BalanceData>` does not compile.
 
 ```typescript
-class OpenAccountCommandHandler implements CommandHandler<OpenAccountCommand> {
-  constructor(private readonly accounts: AccountRepository) {}
+class OpenAccountHandler implements CommandHandler<OpenAccountCommand> {
+  constructor(private readonly accounts: BankAccountRepository) {}
 
   async handle(command: OpenAccountCommand): Promise<void> {
     const account = BankAccount.open(
@@ -265,9 +272,9 @@ type AccountOpenedPayload = {
   currency: string;
 };
 
-class AccountOpenedIntegrationEvent extends BaseIntegrationEvent {
+class AccountOpenedIntegrationEvent extends BaseIntegrationEvent<AccountOpenedPayload> {
   static readonly TYPE = 'banking.bank_account.account_opened';
-  static readonly VERSION = '1.0';
+  static readonly VERSION = '1';
 
   static create(event: AccountOpened): AccountOpenedIntegrationEvent {
     return new AccountOpenedIntegrationEvent(
@@ -321,7 +328,7 @@ Application layer contracts — no infrastructure imports.
 
 ```typescript
 class SendWelcomeEmailTask extends BaseBackgroundTask {
-  static readonly TYPE = 'send-welcome-email';
+  static readonly TYPE = 'banking.send-welcome-email';
 
   static create(event: AccountOpened): SendWelcomeEmailTask {
     return new SendWelcomeEmailTask(
@@ -357,7 +364,8 @@ class AccountOpenedDomainEventHandler implements DomainEventHandler<AccountOpene
 
 **Key rules:**
 
-- `TYPE` static string is the discriminator — used by the task runner to route to the handler
+- `TYPE` static string is the discriminator — used by the task runner to route to the handler. Namespace it by
+  bounded context: `<context>.<imperative-kebab-case>` (`banking.send-welcome-email`)
 - Handlers must be idempotent; the outbox may deliver a task more than once
 - Do not schedule tasks from use-case handlers — use domain event handlers to decouple
 
@@ -427,7 +435,7 @@ Transactional → DomainEventCoordinator → Registry
 
 ```typescript
 const commandBus = new CommandBusBuilder()
-  .register(OpenAccountCommand, new OpenAccountCommandHandler(accounts))
+  .register(OpenAccountCommand, new OpenAccountHandler(accounts))
   .withTransaction(unitOfWork) // outermost — opens transaction first
   .withDomainEventCoordination(domainEventBus) // dispatches events after handler, inside transaction
   .build();
@@ -441,11 +449,14 @@ const commandBus = new CommandBusBuilder()
 
 Validation happens before the bus is involved — `new OpenAccountCommand(...)` throws `ValidationErrors` at construction time if the input is invalid.
 
+With a scoped `DomainEventBusContext` (e.g. `AsyncLocalStorage`-backed), the step that opens the scope is declared first, before `.withTransaction()`, so the coordinator reads the scoped buffer — see `docs/examples/bank-account/composition-root.ts`.
+
 ### Outbox Implementations (Infrastructure)
 
 - `OutboxIntegrationEventPublisher implements IntegrationEventPublisher` — persists to `IntegrationEventOutboxRecord`
 - `OutboxTaskScheduler implements TaskScheduler` — persists to `TaskOutboxRecord`
 - Both outboxes have independent schemas and lifecycles
+- The `IntegrationEventOutboxRepository` and `TaskOutboxRepository` implementations write through the same `UnitOfWork` session as the aggregate repositories; otherwise the outbox record is not atomic with the state change
 
 ### InMemory Implementations (Testing)
 
@@ -455,7 +466,7 @@ All InMemory types expose a spy interface for test assertions and a `reset()` me
 - `InMemoryTaskScheduler` implements `TaskSchedulerSpy` — inspect via `scheduled`
 - `InMemoryIntegrationEventOutboxRepository` implements `IntegrationEventOutboxRepositorySpy`
 - `InMemoryTaskOutboxRepository` implements `TaskOutboxRepositorySpy`
-- `InMemoryRepository` — use `RepositorySpy<TId, TAggregate>` interface with `all` and `reset()`
+- `InMemoryRepository` — use `RepositorySpy<TId, TAggregate>` interface with `all` and `reset()`. It stores the aggregate as saved, events included, so behind a `DomainEventPublishingRepository` the next load re-publishes them; override `save` to store the reconstituted form, as `InMemoryBankAccountRepository` in the example does
 - `DeferredDomainEventBusSpy` — extends `DeferredDomainEventBus` with `pending` getter and `reset()`
 
 ```typescript
@@ -502,9 +513,9 @@ if (result.isFailed()) {
 | Aggregate            | `PascalCase`                                  | `Order`                         |
 | Domain Event         | past tense `PascalCase`                       | `AccountOpened`                 |
 | Integration Event    | past tense + `IntegrationEvent` suffix        | `AccountOpenedIntegrationEvent` |
-| Background Task      | noun + `Task` suffix                          | `SendWelcomeEmailTask`          |
+| Background Task      | imperative + `Task`                           | `SendWelcomeEmailTask`          |
 | Command              | imperative + `Command`                        | `OpenAccountCommand`            |
-| Query                | noun/adjective + `Query`                      | `FindAccountByEmailQuery`       |
+| Query                | verb phrase + `Query`                         | `GetBalanceQuery`               |
 | Command handler      | imperative + `Handler`                        | `OpenAccountHandler`            |
 | Query handler        | noun phrase + `Handler`                       | `GetBalanceHandler`             |
 | Repository interface | noun + `Repository`                           | `AccountRepository`             |
@@ -513,5 +524,6 @@ if (result.isFailed()) {
 | File                 | `kebab-case` + dotted role suffix             | `open-account.handler.ts`       |
 
 Role suffixes in use: `.command.ts`, `.handler.ts`, `.query.ts`, `.response.ts`, `.repository.ts`,
-`.integration-event.ts`, `.domain-event-handler.ts`, `.task.ts`, `.task-handler.ts`. Domain events and value
+`.integration-event.ts`, `.domain-event-handler.ts`, `.task.ts`, `.task-handler.ts`, `.error.ts` (one per
+file under `domain/errors/`). Domain events and value
 objects carry no suffix. Every internal import needs a `.js` extension, even when the target is a `.ts` file.

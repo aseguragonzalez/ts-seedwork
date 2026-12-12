@@ -2,7 +2,7 @@ import { CommandHandler } from '@aseguragonzalez/ts-seedwork';
 
 import { BankAccountRepository } from '../../domain/bank-account.repository.js';
 import { BankAccountId } from '../../domain/bank-account-id.js';
-import { AccountNotFoundError } from '../../domain/errors.js';
+import { AccountNotFoundError } from '../../domain/errors/account-not-found.error.js';
 import { Money } from '../../domain/money.js';
 import { WithdrawMoneyCommand } from './withdraw-money.command.js';
 
