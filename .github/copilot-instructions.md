@@ -167,6 +167,8 @@ The CI validates the PR title format automatically (`amannn/action-semantic-pull
 
 Valid types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `build`, `ci`.
 
+Changes to shipped docs (`docs/*.md` and `docs/examples`, listed in `package.json` `files`) take `fix:`, so they get a patch release; `docs:` releases nothing.
+
 ### API surface changes require a matching commit type
 
 The CI diffs `dist/*.d.ts` against `main`. If the public API changed, the PR title must reflect the severity:

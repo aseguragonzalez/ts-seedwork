@@ -322,7 +322,7 @@ sequenceDiagram
 **Key points**
 
 - The outbox record is written in the same transaction as the aggregate. Either both commit or neither does — no lost events.
-- By default the domain event handler reacting to the changed aggregate's domain event writes it; when the command changes no aggregate (a stateless request, an erasure, a fan-out), the command handler writes it directly. Nothing is promoted automatically.
+- By default the domain event handler reacting to the changed aggregate's domain event writes it; when the command changes no aggregate (a stateless request, an erasure, a fan-out), the command handler writes it directly, in the command's transaction, together with any aggregate it changes. Nothing is promoted automatically.
 - The Publisher/Worker process is separate and runs independently of the command execution.
 - At-least-once delivery: if the Publisher crashes after delivering but before marking `published`, the record will be re-delivered on restart. Consumers must be idempotent.
 

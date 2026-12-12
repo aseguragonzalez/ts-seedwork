@@ -210,7 +210,7 @@ A command expresses **intent to change state**. The handler orchestrates the ope
 
 - One command per write use case.
 - Commands carry the data needed to perform the operation and validate their own input.
-- The handler's responsibility is orchestration only: load aggregate → call domain method → save. No business logic in handlers.
+- The handler's responsibility is orchestration only: load aggregate → call domain method → save. No business logic in handlers. A command that changes no aggregate publishes its integration event or schedules its task directly instead (see 3.4).
 - The handler returns nothing — outcome is communicated via `Result` by the command bus.
 
 **Do**
@@ -221,7 +221,7 @@ A command expresses **intent to change state**. The handler orchestrates the ope
 
 - Put business rules in the handler.
 - Return data from a command handler — use a query for that.
-- Publish integration events or schedule background tasks from a handler whose command changes an aggregate — the domain event handler reacting to that aggregate's domain event does it (see 3.4).
+- Publish integration events or schedule background tasks from the command handler when the command changes an aggregate — the domain event handler reacting to that aggregate's domain event does it (see 3.4).
 
 ---
 
@@ -269,7 +269,7 @@ The Unit of Work defines the **transaction boundary** for a command execution.
 **Don't**
 
 - Open a transaction manually in a handler.
-- Span a transaction across multiple aggregate roots or multiple commands.
+- Span a transaction across multiple commands.
 
 ---
 
@@ -497,7 +497,7 @@ An integration event is a **public notification that something relevant happened
 
 - Publish an integration event from the domain event handler that reacts to the changed aggregate's domain event, or from the command handler when the command changes no aggregate (see 3.4).
 - Version integration events from day one. Even `v1` is a version.
-- Include the `correlationId` of the execution context (set at the entry point) and the triggering domain event's `id` as `causationId`.
+- Include the `correlationId` of the execution context (set at the entry point), and the triggering domain event's `id` as `causationId` when a domain event triggered it. Under the command-handler exception there is no domain event: use the command's id as `causationId` when your commands carry one (`Command` has no `id` of its own), or leave it unset.
 
 **Don't**
 

@@ -126,7 +126,10 @@ have shipped:
 
 - `fix:` / `feat:` / `feat!:` — only when `src/` behavior changed (see the version-bump
   and API-surface tables above).
-- `docs:` — changes limited to `docs/`, `README.md`, or `CLAUDE.md`.
+- `fix:` — also for changes to shipped docs (`docs/*.md` and `docs/examples`, listed in
+  `package.json` `files`), so they get a patch release.
+- `docs:` — changes limited to `README.md`, `CLAUDE.md` or `docs/` files the package doesn't ship
+  (such as `docs/.vitepress/`).
 - `ci:` — `.github/workflows/` or other pipeline-only changes.
 - `chore:` / `build:` — tooling, `package.json` build config, `.claude/` scaffolding,
   dependency bumps with no behavior change.

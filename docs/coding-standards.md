@@ -82,7 +82,7 @@ class Email extends ValueObject {
 
 - Extend `AggregateRoot`; pass domain events to the constructor — the base class stores them for `getDomainEvents()`
 - Behaviour methods return a new instance carrying the accumulated events (immutable pattern)
-- One aggregate per transaction boundary
+- A command changes one aggregate; domain event handlers may change other aggregates of the same bounded context in the same transaction
 - Implement `protected validate(): void`; throw a `DomainError` subclass for invalid state; call `this.validate()` at the end of the constructor
 
 ```typescript
