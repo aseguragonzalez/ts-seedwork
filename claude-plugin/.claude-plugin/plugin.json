@@ -1,0 +1,11 @@
+{
+  "name": "ts-seedwork",
+  "version": "0.1.0",
+  "description": "Points Claude to the ts-seedwork guides and example shipped in node_modules when it adds commands, queries, events, tasks or repositories",
+  "author": {
+    "name": "aseguragonzalez"
+  },
+  "homepage": "https://github.com/aseguragonzalez/ts-seedwork",
+  "repository": "https://github.com/aseguragonzalez/ts-seedwork",
+  "license": "MIT"
+}
