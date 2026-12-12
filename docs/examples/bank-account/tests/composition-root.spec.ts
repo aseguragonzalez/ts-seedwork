@@ -1,6 +1,8 @@
 import { AccountOpenedIntegrationEvent } from '../application/account-opened.integration-event.js';
 import { correlationContext } from '../application/correlation-context.js';
 import { DepositMoneyCommand } from '../application/deposit-money/deposit-money.command.js';
+import { GetBalanceQuery } from '../application/get-balance/get-balance.query.js';
+import type { BalanceData } from '../application/get-balance/get-balance.response.js';
 import { OpenAccountCommand } from '../application/open-account/open-account.command.js';
 import { buildCommandBus } from '../composition-root.js';
 
@@ -18,7 +20,7 @@ describe('Composition root — OpenAccountCommand end-to-end', () => {
     const event = integrationEventPublisher.published[0];
     expect(event).toBeInstanceOf(AccountOpenedIntegrationEvent);
     expect(event.type).toBe('banking.bank_account.account_opened');
-    expect(event.version).toBe('1.0');
+    expect(event.version).toBe('1');
     expect(event.aggregateId).toBe('acc-1');
     expect(event.payload).toEqual({ accountId: 'acc-1', owner: 'Alice', amount: 100, currency: 'EUR' });
     expect(event.causationId).toMatch(UUID_RE);
@@ -35,6 +37,16 @@ describe('Composition root — OpenAccountCommand end-to-end', () => {
 
     expect(integrationEventPublisher.published[0].correlationId).toBe(correlationId);
     expect(taskScheduler.scheduled[0].correlationId).toBe(correlationId);
+  });
+
+  it('commits the writes of a successful command', async () => {
+    const { commandBus, queryBus } = buildCommandBus();
+
+    await commandBus.dispatch(new OpenAccountCommand('acc-1', 'Alice', 100, 'EUR'));
+    await commandBus.dispatch(new DepositMoneyCommand('acc-1', 50, 'EUR'));
+
+    const balance = await queryBus.ask<BalanceData>(new GetBalanceQuery('acc-1'));
+    expect(balance.value?.amount).toBe(150);
   });
 
   it('does not publish integration events when the command returns a domain failure', async () => {

@@ -153,7 +153,7 @@ export interface BankAccountRepository extends Repository<BankAccountId, BankAcc
 
 - **Role:** Transaction boundary port. Defined in domain; implemented in infrastructure.
 - **Methods:** `createSession(): Promise<void>`, `commit(): Promise<void>`, `rollback(): Promise<void>`.
-- **Usage:** Implement for your persistence mechanism (DB transaction, etc.). Used by `TransactionalCommandBus`. The repositories and the outbox repositories must write through the session `createSession()` opened, or their writes fall outside the transaction.
+- **Usage:** Implement for your persistence mechanism (DB transaction, etc.); the implementation depends on each project's database and driver. Used by `TransactionalCommandBus`. The example's `InMemoryUnitOfWork` is a stand-in that stages writes until `commit()`. The repositories and the outbox repositories must write through the session `createSession()` opened, or their writes fall outside the transaction.
 
 ---
 
@@ -277,7 +277,7 @@ type OrderCreatedPayload = { orderId: string; total: number };
 
 class OrderCreated extends BaseIntegrationEvent<OrderCreatedPayload> {
   constructor(aggregateId: string, payload: OrderCreatedPayload, correlationId: string) {
-    super('orders.order.created', '1.0', aggregateId, payload, correlationId);
+    super('orders.order.created', '1', aggregateId, payload, correlationId);
   }
 }
 
@@ -303,7 +303,7 @@ type SendWelcomeEmailPayload = { accountId: string; owner: string };
 
 class SendWelcomeEmailTask extends BaseBackgroundTask<SendWelcomeEmailPayload> {
   constructor(payload: SendWelcomeEmailPayload, correlationId: string) {
-    super('send-welcome-email', payload, correlationId);
+    super('banking.send-welcome-email', payload, correlationId);
   }
 }
 

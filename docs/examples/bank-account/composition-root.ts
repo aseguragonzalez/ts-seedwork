@@ -20,6 +20,7 @@ import { WithdrawMoneyHandler } from './application/withdraw-money/withdraw-mone
 import { AccountOpened } from './domain/events/account-opened.js';
 import { AsyncLocalDomainEventBusContext } from './infrastructure/async-local-domain-event-bus-context.js';
 import { InMemoryBankAccountRepository } from './infrastructure/in-memory-bank-account.repository.js';
+import { InMemoryUnitOfWork } from './infrastructure/in-memory-unit-of-work.js';
 
 // The composition root is the one module that imports every layer, so it lives outside them.
 export function buildCommandBus() {
@@ -33,7 +34,8 @@ export function buildCommandBus() {
   // itself only ever reads whatever buffer is "current".
   const domainEventContext = new AsyncLocalDomainEventBusContext();
   const domainEventBus = new DeferredDomainEventBus(domainEventContext);
-  const bankAccountRepository = new InMemoryBankAccountRepository();
+  const unitOfWork = new InMemoryUnitOfWork();
+  const bankAccountRepository = new InMemoryBankAccountRepository(unitOfWork);
   const publishingRepository = new DomainEventPublishingRepository(bankAccountRepository, domainEventBus);
 
   domainEventBus.subscribe(
@@ -46,8 +48,9 @@ export function buildCommandBus() {
     .register(DepositMoneyCommand, new DepositMoneyHandler(publishingRepository))
     .register(WithdrawMoneyCommand, new WithdrawMoneyHandler(publishingRepository))
     .use(inner => ({ dispatch: command => domainEventContext.run(() => inner.dispatch(command)) }))
-    // A service with a database adds .withTransaction(unitOfWork) here, between the scope and the
-    // coordination step, so domain event handlers (and the outbox writes they make) run before the commit.
+    // Declared after the scope and before the coordination step, so domain event handlers (and the
+    // outbox writes they make) run inside the transaction, before the commit.
+    .withTransaction(unitOfWork)
     .withDomainEventCoordination(domainEventBus)
     .build();
 

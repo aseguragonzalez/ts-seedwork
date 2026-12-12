@@ -27,6 +27,7 @@ Domain ← Application ← Infrastructure
 
 - Import infrastructure types from application or domain.
 - Let framework annotations or database types leak into domain objects.
+- Add per-layer `index.ts` barrels. A barrel loads every module it re-exports, so each entry point pays for code it never runs; import from the defining file instead. (A library's public entry points, such as this package's root and `/testing`, are its exports, not layer barrels.)
 
 ---
 
@@ -489,7 +490,7 @@ An integration event is a **public notification that something relevant happened
 
 - Publish integration events from domain event handlers (reacting to a domain fact).
 - Version integration events from day one. Even `v1` is a version.
-- Include `correlationId` from the originating command.
+- Include the `correlationId` of the execution context (set at the entry point) and the triggering domain event's `id` as `causationId`.
 
 **Don't**
 
@@ -559,11 +560,11 @@ Did something meaningful happen in the domain?
 
 ### 4.5 Cross-cutting Concerns
 
-**Naming** — all three use past tense and business language. The name must be meaningful to a non-technical stakeholder without explanation.
+**Naming** — all three use business language that a non-technical stakeholder understands without explanation. Domain and integration events are facts, so they use the past tense (`AccountOpened`); a background task is an instruction to do work, so it is imperative (`SendWelcomeEmailTask`, type `banking.send-welcome-email`).
 
 **Idempotency** — at-least-once delivery is the default. Every domain event handler, integration event consumer, and task handler must handle duplicates. Use the event/task `id` as the deduplication key.
 
-**Traceability** — propagate `correlationId` from the originating command through every downstream event and task. Use `causationId` to record the ID of the event or command that directly caused this one. These two fields are what make distributed traces reconstructable.
+**Traceability** — the entry point sets `correlationId` in the execution context, and every integration event and task created in that chain reads it from there (commands and domain events carry no tracing fields). Use `causationId` to record the `id` of the event or task that directly caused this one. These two fields are what make distributed traces reconstructable.
 
 ---
 

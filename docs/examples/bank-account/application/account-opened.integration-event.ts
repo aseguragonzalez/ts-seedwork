@@ -12,7 +12,7 @@ type AccountOpenedIntegrationEventPayload = {
 
 export class AccountOpenedIntegrationEvent extends BaseIntegrationEvent<AccountOpenedIntegrationEventPayload> {
   static readonly TYPE = 'banking.bank_account.account_opened';
-  static readonly VERSION = '1.0';
+  static readonly VERSION = '1';
 
   static create(event: AccountOpened): AccountOpenedIntegrationEvent {
     const correlationId = correlationContext.getStore() ?? crypto.randomUUID();

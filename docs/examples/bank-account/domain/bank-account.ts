@@ -1,7 +1,8 @@
 import { AggregateRoot, TypedDomainEvent } from '@aseguragonzalez/ts-seedwork';
 
 import { BankAccountId } from './bank-account-id.js';
-import { InsufficientFundsError, InvalidOwnerError } from './errors.js';
+import { InsufficientFundsError } from './errors/insufficient-funds.error.js';
+import { InvalidOwnerError } from './errors/invalid-owner.error.js';
 import { AccountOpened } from './events/account-opened.js';
 import { MoneyDeposited } from './events/money-deposited.js';
 import { MoneyWithdrawn } from './events/money-withdrawn.js';

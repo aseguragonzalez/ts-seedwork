@@ -1,12 +1,10 @@
 import { BankAccount } from '../domain/bank-account.js';
 import { BankAccountId } from '../domain/bank-account-id.js';
-import {
-  CurrencyMismatchError,
-  InsufficientFundsError,
-  InvalidAmountError,
-  InvalidCurrencyError,
-  InvalidOwnerError,
-} from '../domain/errors.js';
+import { CurrencyMismatchError } from '../domain/errors/currency-mismatch.error.js';
+import { InsufficientFundsError } from '../domain/errors/insufficient-funds.error.js';
+import { InvalidAmountError } from '../domain/errors/invalid-amount.error.js';
+import { InvalidCurrencyError } from '../domain/errors/invalid-currency.error.js';
+import { InvalidOwnerError } from '../domain/errors/invalid-owner.error.js';
 import { AccountOpened } from '../domain/events/account-opened.js';
 import { MoneyDeposited } from '../domain/events/money-deposited.js';
 import { MoneyWithdrawn } from '../domain/events/money-withdrawn.js';

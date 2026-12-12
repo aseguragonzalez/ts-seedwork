@@ -9,7 +9,7 @@ export type SendWelcomeEmailPayload = {
 };
 
 export class SendWelcomeEmailTask extends BaseBackgroundTask<SendWelcomeEmailPayload> {
-  static readonly TYPE = 'send-welcome-email';
+  static readonly TYPE = 'banking.send-welcome-email';
 
   static create(event: AccountOpened): SendWelcomeEmailTask {
     const correlationId = correlationContext.getStore() ?? crypto.randomUUID();

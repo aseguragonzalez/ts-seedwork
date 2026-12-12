@@ -9,7 +9,10 @@
 - `abstract class` for base types (`BaseDomainEvent`, `BaseIntegrationEvent`, etc.)
 - No `class` with public mutable state
 - Async/await throughout; no raw Promise chains
-- Barrel exports via `index.ts` per layer
+- No per-layer `index.ts` barrels: import from the file that defines the symbol. A barrel loads every module it
+  re-exports, so an entry point (a Cloud Function, a worker) pays the startup memory and time of code it never
+  uses. A package's public entry points are the exception — this library's `src/index.ts` and
+  `src/testing/index.ts` are what `@aseguragonzalez/ts-seedwork` and `/testing` export
 
 ## Do / Don't Overview
 
@@ -271,7 +274,7 @@ type AccountOpenedPayload = {
 
 class AccountOpenedIntegrationEvent extends BaseIntegrationEvent<AccountOpenedPayload> {
   static readonly TYPE = 'banking.bank_account.account_opened';
-  static readonly VERSION = '1.0';
+  static readonly VERSION = '1';
 
   static create(event: AccountOpened): AccountOpenedIntegrationEvent {
     return new AccountOpenedIntegrationEvent(
@@ -325,7 +328,7 @@ Application layer contracts — no infrastructure imports.
 
 ```typescript
 class SendWelcomeEmailTask extends BaseBackgroundTask {
-  static readonly TYPE = 'send-welcome-email';
+  static readonly TYPE = 'banking.send-welcome-email';
 
   static create(event: AccountOpened): SendWelcomeEmailTask {
     return new SendWelcomeEmailTask(
@@ -361,7 +364,8 @@ class AccountOpenedDomainEventHandler implements DomainEventHandler<AccountOpene
 
 **Key rules:**
 
-- `TYPE` static string is the discriminator — used by the task runner to route to the handler
+- `TYPE` static string is the discriminator — used by the task runner to route to the handler. Namespace it by
+  bounded context: `<context>.<imperative-kebab-case>` (`banking.send-welcome-email`)
 - Handlers must be idempotent; the outbox may deliver a task more than once
 - Do not schedule tasks from use-case handlers — use domain event handlers to decouple
 
@@ -509,7 +513,7 @@ if (result.isFailed()) {
 | Aggregate            | `PascalCase`                                  | `Order`                         |
 | Domain Event         | past tense `PascalCase`                       | `AccountOpened`                 |
 | Integration Event    | past tense + `IntegrationEvent` suffix        | `AccountOpenedIntegrationEvent` |
-| Background Task      | noun + `Task` suffix                          | `SendWelcomeEmailTask`          |
+| Background Task      | imperative + `Task`                           | `SendWelcomeEmailTask`          |
 | Command              | imperative + `Command`                        | `OpenAccountCommand`            |
 | Query                | verb phrase + `Query`                         | `GetBalanceQuery`               |
 | Command handler      | imperative + `Handler`                        | `OpenAccountHandler`            |
@@ -520,5 +524,6 @@ if (result.isFailed()) {
 | File                 | `kebab-case` + dotted role suffix             | `open-account.handler.ts`       |
 
 Role suffixes in use: `.command.ts`, `.handler.ts`, `.query.ts`, `.response.ts`, `.repository.ts`,
-`.integration-event.ts`, `.domain-event-handler.ts`, `.task.ts`, `.task-handler.ts`. Domain events and value
+`.integration-event.ts`, `.domain-event-handler.ts`, `.task.ts`, `.task-handler.ts`, `.error.ts` (one per
+file under `domain/errors/`). Domain events and value
 objects carry no suffix. Every internal import needs a `.js` extension, even when the target is a `.ts` file.
