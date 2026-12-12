@@ -1,3 +1,9 @@
+# [1.7.0](https://github.com/aseguragonzalez/ts-seedwork/compare/v1.6.2...v1.7.0) (2026-12-12)
+
+### Features
+
+* ship the docs and the bank-account example in the npm package ([#218](https://github.com/aseguragonzalez/ts-seedwork/issues/218)) ([f2caab3](https://github.com/aseguragonzalez/ts-seedwork/commit/f2caab366c4984296c647e5dee995050607f3931))
+
 ## [1.6.2](https://github.com/aseguragonzalez/ts-seedwork/compare/v1.6.1...v1.6.2) (2026-10-11)
 
 
