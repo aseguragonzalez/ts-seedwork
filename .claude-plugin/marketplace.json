@@ -1,0 +1,16 @@
+{
+  "name": "ts-seedwork",
+  "owner": {
+    "name": "aseguragonzalez"
+  },
+  "metadata": {
+    "description": "Claude Code plugins for projects built on @aseguragonzalez/ts-seedwork"
+  },
+  "plugins": [
+    {
+      "name": "ts-seedwork",
+      "source": "./claude-plugin",
+      "description": "Points Claude to the ts-seedwork guides and example shipped in node_modules when it adds commands, queries, events, tasks or repositories"
+    }
+  ]
+}

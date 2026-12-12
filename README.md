@@ -46,6 +46,35 @@ See [Getting Started](docs/getting-started.md) for a step-by-step walkthrough: d
 
 The [Component Reference](docs/component-reference.md) covers every class and interface in detail.
 
+## Claude Code plugin
+
+This repository is also a Claude Code plugin marketplace. Its `ts-seedwork` plugin adds a skill that tells Claude which of the guides and example files shipped in `node_modules/@aseguragonzalez/ts-seedwork/docs` to read when it adds a command, query, event, task or repository, including in a repository with no code yet.
+
+A product repository declares it in its committed `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "ts-seedwork": {
+      "source": { "source": "github", "repo": "aseguragonzalez/ts-seedwork" }
+    }
+  },
+  "enabledPlugins": {
+    "ts-seedwork@ts-seedwork": true
+  }
+}
+```
+
+The settings apply once the folder is trusted. Each clone installs the plugin once:
+
+```bash
+claude plugin install ts-seedwork@ts-seedwork --scope project
+```
+
+Or, interactively: `/plugin install ts-seedwork --marketplace aseguragonzalez/ts-seedwork`.
+
+The skill reads the docs from the installed package, so they match the version the repository depends on. Its eval suite is in `claude-plugin/evals/` (`claude plugin eval ./claude-plugin --scaffold --allow-tools Write Edit`; it runs each case with and without the plugin).
+
 ## What's included
 
 | Layer                                                | Components                                                                                                                                                                                                                                                                                                                                                                                                    |
