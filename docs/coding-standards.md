@@ -370,6 +370,7 @@ class AccountOpenedDomainEventHandler implements DomainEventHandler<AccountOpene
 - `TYPE` static string is the discriminator — used by the task runner to route to the handler. Namespace it by
   bounded context: `<context>.<imperative-kebab-case>` (`banking.send-welcome-email`)
 - Handlers must be idempotent; the outbox may deliver a task more than once
+- `causationId` is the triggering domain event's `id` when a domain event handler schedules the task; a task the command handler schedules leaves it unset
 - A task is a technical mechanism, not a business fact: the command handler schedules it when it is part of the use case (e.g. send a password reset email, refresh a counter, fan a purge out into per-item tasks), a domain event handler when it reacts to a domain fact. Never invent a domain event to schedule one
 - Side effects outside the database (email, HTTP calls) run in a `TaskHandler`, never inline in a command or domain event handler, so they happen only after the commit
 

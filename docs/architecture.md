@@ -430,7 +430,7 @@ A single user action can trigger a chain of commands, domain events, integration
 Two fields make the chain reconstructable:
 
 - **`correlationId`** — the ID of the originating operation (typically the first HTTP request or incoming integration event). Constant throughout the entire chain. Answers: _what user action caused this?_
-- **`causationId`** — the `id` of the direct parent: the domain event, incoming integration event or task that caused this one. Changes at each step. Answers: _what immediately triggered this?_
+- **`causationId`** — the `id` of the direct parent: the domain event a `DomainEventHandler` reacts to when it publishes or schedules. Unset for a task the command handler schedules. Answers: _what immediately triggered this?_
 
 Only `IntegrationEvent` and `BackgroundTask` carry these fields. Commands have no `id` and domain events stay in-process, so neither carries tracing fields: the correlation ID lives in the execution context (e.g. `AsyncLocalStorage`) for the duration of the operation.
 
@@ -440,6 +440,7 @@ Only `IntegrationEvent` and `BackgroundTask` carry these fields. Commands have n
 Entry point: HTTP request, incoming integration event, webhook, cron tick
   sets correlationId = X in the execution context
   └── Command dispatched                       (no tracing fields)
+        ├── BackgroundTask scheduled by the command handler (correlationId = X, no causationId)
         └── DomainEvent emitted                (id = E; no tracing fields)
               ├── IntegrationEvent published   (correlationId = X, causationId = E, occurredAt = event's occurredAt)
               └── BackgroundTask scheduled     (correlationId = X, causationId = E)
@@ -449,7 +450,7 @@ Entry point: HTTP request, incoming integration event, webhook, cron tick
 
 - The entry point sets `correlationId` once: from the incoming request's trace or correlation header, from the incoming integration event's `correlationId`, or a new ID when there is no parent (a cron tick).
 - Every integration event and task created during the operation reads `correlationId` from the execution context — it never changes within a chain.
-- `causationId` is the `id` of the immediate parent: the domain event that a `DomainEventHandler` reacts to, or the incoming event or provider notification an entry point handles.
+- `causationId` is the `id` of the domain event that a `DomainEventHandler` reacts to, for every integration event it publishes and every task it schedules. A task the command handler schedules has no domain event parent and leaves `causationId` unset; the shared `correlationId` still ties it to the chain.
 - An integration event built from a domain event reuses its `aggregateId` and, when the fact's time matters to consumers, its `occurredAt` (`BaseIntegrationEvent`'s last constructor argument).
 
 ### 4.3 Fields
@@ -478,7 +479,7 @@ There is no `source` field: the `type` namespace names the emitting context, and
 **Don't**
 
 - Generate a new `correlationId` mid-chain.
-- Omit `causationId` — without it, the causal graph is incomplete.
+- Omit `causationId` when a domain event triggered the integration event or task — without it, the causal graph is incomplete.
 
 ---
 
