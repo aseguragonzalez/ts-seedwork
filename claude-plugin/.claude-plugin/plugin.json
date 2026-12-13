@@ -1,6 +1,6 @@
 {
   "name": "ts-seedwork",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Points Claude to the ts-seedwork guides and example shipped in node_modules when it adds commands, queries, events, tasks or repositories",
   "author": {
     "name": "aseguragonzalez"

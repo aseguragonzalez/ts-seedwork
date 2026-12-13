@@ -303,12 +303,13 @@ sequenceDiagram
     participant Dest as Broker / TaskHandler
 
     Note over Handler,DB: Inside transaction
-    alt command changes an aggregate
+    opt task part of the use case
+        Handler->>DB: insert task outbox record (status = pending)
+    end
+    opt command changes an aggregate
         Handler->>DB: save aggregate (raises a domain event)
         Note over EH: domain event dispatched before commit
-        EH->>DB: insert outbox record (status = pending)
-    else command changes no aggregate
-        Handler->>DB: insert outbox record (status = pending)
+        EH->>DB: insert integration event or task outbox record (status = pending)
     end
     Note over Handler,DB: Commit
 
@@ -322,7 +323,7 @@ sequenceDiagram
 **Key points**
 
 - The outbox record is written in the command's transaction, together with any aggregate it changes. Either both commit or neither does — no lost events.
-- By default the domain event handler reacting to the changed aggregate's domain event writes it; when the command changes no aggregate (a stateless request, an erasure, a fan-out), the command handler writes it directly. Nothing is promoted automatically.
+- Only a domain event handler writes an integration event, translating the domain event it reacts to; nothing is promoted automatically. A task is written by whoever needs it: the command handler when it is part of the use case, a domain event handler when it reacts to a domain fact.
 - The Publisher/Worker process is separate and runs independently of the command execution.
 - At-least-once delivery: if the Publisher crashes after delivering but before marking `published`, the record will be re-delivered on restart. Consumers must be idempotent.
 
@@ -336,8 +337,8 @@ The Unit of Work defines the **transaction boundary for a single command executi
 
 - `Repository.save` — aggregate state persisted.
 - `DomainEventBus.dispatch` — domain event handlers execute synchronously, including the handlers of events raised by those handlers' own changes (a handler that changes another aggregate of the same bounded context): they are dispatched in further rounds before the command completes. More than 10 rounds that keep raising events fail the command and roll the transaction back, so a cycle between handlers can't loop.
-- `IntegrationEventPublisher.publish` — outbox record written (by the domain event handler of the changed aggregate, or by the command handler when the command changes no aggregate).
-- `TaskScheduler.schedule` — task outbox record written (likewise).
+- `IntegrationEventPublisher.publish` — outbox record written (by a domain event handler).
+- `TaskScheduler.schedule` — task outbox record written (by the command handler or a domain event handler).
 
 **What is outside the transaction**
 
@@ -429,7 +430,7 @@ A single user action can trigger a chain of commands, domain events, integration
 Two fields make the chain reconstructable:
 
 - **`correlationId`** — the ID of the originating operation (typically the first HTTP request or incoming integration event). Constant throughout the entire chain. Answers: _what user action caused this?_
-- **`causationId`** — the `id` of the direct parent: the domain event, incoming integration event or task that caused this one. Changes at each step. Answers: _what immediately triggered this?_
+- **`causationId`** — the `id` of the direct parent: the domain event a `DomainEventHandler` reacts to when it publishes or schedules. Unset for a task the command handler schedules. Answers: _what immediately triggered this?_
 
 Only `IntegrationEvent` and `BackgroundTask` carry these fields. Commands have no `id` and domain events stay in-process, so neither carries tracing fields: the correlation ID lives in the execution context (e.g. `AsyncLocalStorage`) for the duration of the operation.
 
@@ -439,6 +440,7 @@ Only `IntegrationEvent` and `BackgroundTask` carry these fields. Commands have n
 Entry point: HTTP request, incoming integration event, webhook, cron tick
   sets correlationId = X in the execution context
   └── Command dispatched                       (no tracing fields)
+        ├── BackgroundTask scheduled by the command handler (correlationId = X, no causationId)
         └── DomainEvent emitted                (id = E; no tracing fields)
               ├── IntegrationEvent published   (correlationId = X, causationId = E, occurredAt = event's occurredAt)
               └── BackgroundTask scheduled     (correlationId = X, causationId = E)
@@ -448,7 +450,7 @@ Entry point: HTTP request, incoming integration event, webhook, cron tick
 
 - The entry point sets `correlationId` once: from the incoming request's trace or correlation header, from the incoming integration event's `correlationId`, or a new ID when there is no parent (a cron tick).
 - Every integration event and task created during the operation reads `correlationId` from the execution context — it never changes within a chain.
-- `causationId` is the `id` of the immediate parent: the domain event that a `DomainEventHandler` reacts to, or the incoming event or provider notification an entry point handles.
+- `causationId` is the `id` of the domain event that a `DomainEventHandler` reacts to, for every integration event it publishes and every task it schedules. A task the command handler schedules has no domain event parent and leaves `causationId` unset; the shared `correlationId` still ties it to the chain.
 - An integration event built from a domain event reuses its `aggregateId` and, when the fact's time matters to consumers, its `occurredAt` (`BaseIntegrationEvent`'s last constructor argument).
 
 ### 4.3 Fields
@@ -477,7 +479,7 @@ There is no `source` field: the `type` namespace names the emitting context, and
 **Don't**
 
 - Generate a new `correlationId` mid-chain.
-- Omit `causationId` — without it, the causal graph is incomplete.
+- Omit `causationId` when a domain event triggered the integration event or task — without it, the causal graph is incomplete.
 
 ---
 

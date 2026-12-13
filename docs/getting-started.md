@@ -70,7 +70,7 @@ interface BankAccountRepository extends Repository<AccountId, BankAccount> {}
 
 ## 4. Implement a command handler
 
-Commands express write intentions. The handler's job is orchestration only: load the aggregate, call the domain method, save the result. A command that changes no aggregate (a stateless request, an erasure, a fan-out) publishes its integration event or schedules its task directly instead.
+Commands express write intentions. The handler's job is orchestration only: load the aggregate, call the domain method, save the result. When a background task is part of the use case, the handler also schedules it; integration events are published only by domain event handlers.
 
 ```typescript
 import { Command, CommandHandler, ValidationErrorDetail, ValidationErrors } from '@aseguragonzalez/ts-seedwork';
