@@ -272,7 +272,7 @@ The outbox record is marked `delivered` once the task queue broker **confirms th
 
 Use Strategy B when you need features the simple polling loop cannot provide: advanced scheduling, priority queues, rate limiting, concurrency controls, or worker autoscaling.
 
-> Do not bypass the outbox by publishing tasks directly into the queue from the command handler. The atomicity guarantee is lost if the service crashes after publishing but before committing the transaction.
+> Do not bypass the outbox by publishing tasks directly into the queue from a handler. The atomicity guarantee is lost if the service crashes after publishing but before committing the transaction.
 
 **Do**
 
@@ -297,13 +297,19 @@ The outbox pattern **guarantees atomicity between a business state change and th
 ```mermaid
 sequenceDiagram
     participant Handler as CommandHandler
+    participant EH as DomainEventHandler
     participant DB as Database
     participant Publisher as Publisher / Worker
     participant Dest as Broker / TaskHandler
 
     Note over Handler,DB: Inside transaction
-    Handler->>DB: save aggregate
-    Handler->>DB: insert outbox record (status = pending)
+    alt command changes an aggregate
+        Handler->>DB: save aggregate (raises a domain event)
+        Note over EH: domain event dispatched before commit
+        EH->>DB: insert outbox record (status = pending)
+    else command changes no aggregate
+        Handler->>DB: insert outbox record (status = pending)
+    end
     Note over Handler,DB: Commit
 
     Publisher->>DB: SELECT FOR UPDATE SKIP LOCKED (status = pending)
@@ -315,7 +321,8 @@ sequenceDiagram
 
 **Key points**
 
-- The outbox record is written in the same transaction as the aggregate. Either both commit or neither does — no lost events.
+- The outbox record is written in the command's transaction, together with any aggregate it changes. Either both commit or neither does — no lost events.
+- By default the domain event handler reacting to the changed aggregate's domain event writes it; when the command changes no aggregate (a stateless request, an erasure, a fan-out), the command handler writes it directly. Nothing is promoted automatically.
 - The Publisher/Worker process is separate and runs independently of the command execution.
 - At-least-once delivery: if the Publisher crashes after delivering but before marking `published`, the record will be re-delivered on restart. Consumers must be idempotent.
 
@@ -328,9 +335,9 @@ The Unit of Work defines the **transaction boundary for a single command executi
 **What is inside the transaction**
 
 - `Repository.save` — aggregate state persisted.
-- `DomainEventBus.dispatch` — domain event handlers execute synchronously, including the handlers of events raised by those handlers' own changes (a handler that saves another aggregate): they are dispatched in further rounds before the command completes. More than 10 rounds that keep raising events fail the command and roll the transaction back, so a cycle between handlers can't loop.
-- `IntegrationEventPublisher.publish` — outbox record written.
-- `TaskScheduler.schedule` — task outbox record written.
+- `DomainEventBus.dispatch` — domain event handlers execute synchronously, including the handlers of events raised by those handlers' own changes (a handler that changes another aggregate of the same bounded context): they are dispatched in further rounds before the command completes. More than 10 rounds that keep raising events fail the command and roll the transaction back, so a cycle between handlers can't loop.
+- `IntegrationEventPublisher.publish` — outbox record written (by the domain event handler of the changed aggregate, or by the command handler when the command changes no aggregate).
+- `TaskScheduler.schedule` — task outbox record written (likewise).
 
 **What is outside the transaction**
 
