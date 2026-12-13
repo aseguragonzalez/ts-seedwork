@@ -167,7 +167,7 @@ The CI validates the PR title format automatically (`amannn/action-semantic-pull
 
 Valid types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `build`, `ci`.
 
-Changes to shipped docs (`docs/*.md` and `docs/examples`, listed in `package.json` `files`) take `fix:`, so they get a patch release; `docs:` releases nothing.
+Changes to shipped docs (`docs/*.md` and `docs/examples`, listed in `package.json` `files`) take `fix:`, so they get a patch release; `docs:` releases nothing. `README.md` is in `files` too but stays under `docs:`: the plugin skill doesn't read it, and a README-only change ships with the next release anyway.
 
 ### API surface changes require a matching commit type
 
