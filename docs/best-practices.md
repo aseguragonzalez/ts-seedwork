@@ -126,6 +126,7 @@ A domain event is an **immutable fact** that something meaningful happened withi
 - Name events after technical operations (`UserUpdated`, `RecordCreated`).
 - Use domain events to communicate across bounded context boundaries — use integration events for that.
 - Embed value objects or entities in the payload.
+- Invent a domain event to trigger a task or an integration event. A domain event exists only because an aggregate changed.
 
 ---
 
@@ -210,7 +211,7 @@ A command expresses **intent to change state**. The handler orchestrates the ope
 
 - One command per write use case.
 - Commands carry the data needed to perform the operation and validate their own input.
-- The handler's responsibility is orchestration only: load aggregate → call domain method → save. No business logic in handlers. A command that changes no aggregate publishes its integration event or schedules its task directly instead (see 3.4).
+- The handler's responsibility is orchestration only: load aggregate → call domain method → save. No business logic in handlers. When a background task is part of the use case, the handler also schedules it (see 3.4).
 - The handler returns nothing — outcome is communicated via `Result` by the command bus.
 
 **Do**
@@ -221,7 +222,7 @@ A command expresses **intent to change state**. The handler orchestrates the ope
 
 - Put business rules in the handler.
 - Return data from a command handler — use a query for that.
-- Publish integration events or schedule background tasks from the command handler when the command changes an aggregate — the domain event handler reacting to that aggregate's domain event does it (see 3.4).
+- Publish integration events from a command handler — only a domain event handler translates a domain event into one (see 3.4).
 
 ---
 
@@ -296,14 +297,16 @@ Two outbound ports at the application layer manage **eventual side effects**:
 
 **Do**
 
-- Write integration events and background tasks to the outbox inside the command's transaction, through `IntegrationEventPublisher.publish` and `TaskScheduler.schedule`. Nothing is promoted automatically: a domain event crosses the bounded context only when a handler explicitly translates it into an integration event.
-- Default — the command changes an aggregate: the `DomainEventHandler` that reacts to that aggregate's domain event publishes the integration event or schedules the task, with the domain event's `id` as `causationId`. The command handler stays a load → change → save orchestration.
-- Exception — the command changes no aggregate (a stateless request such as "send a password reset email", an erasure where the aggregate is deleted, a fan-out that splits work into tasks): the command handler publishes or schedules directly.
+- Write integration events and background tasks to the outbox inside the command's transaction, through `IntegrationEventPublisher.publish` and `TaskScheduler.schedule`.
+- Publish an integration event only from a `DomainEventHandler`: it is the translation of a real domain event, with that event's `id` as `causationId`. Nothing is promoted automatically: a domain event crosses the bounded context only when a handler explicitly translates it.
+- Schedule a background task wherever it is needed. A task is a technical mechanism, not a business fact: the command handler schedules it when it is part of the use case (e.g. send a password reset email, refresh a counter, fan a purge out into per-item tasks), and a `DomainEventHandler` schedules it when it reacts to a domain fact (send the welcome email after an account is opened).
 - Send side effects outside the database (email, HTTP calls to other systems) through a background task, so they happen only after the commit.
 
 **Don't**
 
-- Call them from the domain layer.
+- Publish an integration event from a command handler. If one seems needed, either the fact is a business fact and the aggregate must model it (so it raises the domain event), or it is not and nothing must be sent.
+- Invent a domain event to trigger a task or an integration event.
+- Call either port from the domain layer.
 - Assume synchronous delivery.
 - Publish directly to a broker from a handler — always go through the port.
 
@@ -495,9 +498,9 @@ An integration event is a **public notification that something relevant happened
 
 **Do**
 
-- Publish an integration event from the domain event handler that reacts to the changed aggregate's domain event, or from the command handler when the command changes no aggregate (see 3.4).
+- Publish an integration event from the domain event handler that translates the domain event it reacts to (see 3.4). A command handler never publishes one.
 - Version integration events from day one. Even `v1` is a version.
-- Include the `correlationId` of the execution context (set at the entry point), and the triggering domain event's `id` as `causationId` when a domain event triggered it. Under the command-handler exception there is no domain event: use the command's id as `causationId` when your commands carry one (`Command` has no `id` of its own), or leave it unset.
+- Include the `correlationId` of the execution context (set at the entry point) and the translated domain event's `id` as `causationId`.
 
 **Don't**
 
@@ -527,8 +530,8 @@ A background task is **deferred work within the same service**.
 
 **Do**
 
-- Schedule a task from the domain event handler that reacts to the changed aggregate's domain event, or from the command handler when the command changes no aggregate (see 3.4).
-- Include `correlationId` (and `causationId` when applicable) in every task.
+- Schedule a task from the command handler when it is part of the use case, or from a domain event handler when it reacts to a domain fact (see 3.4).
+- Include `correlationId` in every task, and the triggering domain event's `id` as `causationId` when a domain event handler schedules it.
 - Design `TaskHandler` implementations to be idempotent by task ID.
 
 **Don't**
@@ -541,19 +544,23 @@ A background task is **deferred work within the same service**.
 ### 4.4 Decision Guide
 
 ```
-Did something meaningful happen in the domain?
-└── YES → Emit a Domain Event
+Did an aggregate change?
+└── YES → It raises a Domain Event
     │
     ├── Does another bounded context need to know?
-    │   └── YES → Also publish an Integration Event
+    │   └── YES → Publish an Integration Event
     │              (from a DomainEventHandler)
     │
-    └── Does work need to happen asynchronously within this service?
+    └── Does work need to happen asynchronously in reaction to this fact?
         └── YES → Schedule a Background Task
                    (from a DomainEventHandler)
+
+Is asynchronous work, or a side effect outside the database, part of the use case itself?
+└── YES → Schedule a Background Task
+           (from the CommandHandler)
 ```
 
-A command that changes no aggregate raises no domain event: its command handler publishes the integration event or schedules the task directly (see 3.4).
+Never invent a domain event to reach an integration event or a task. A command that changes no aggregate raises no domain event and publishes no integration event; it may still schedule tasks.
 
 **Concrete examples**
 
@@ -565,7 +572,7 @@ A command that changes no aggregate raises no domain event: its command handler 
 | Payment processed → update account balance                         | Domain Event                               |
 | Payment processed → notify customer service                        | Integration Event                          |
 | User registered → send welcome email (retryable)                   | Background Task                            |
-| Password reset requested (no aggregate changes) → send reset email | Background Task (from the command handler) |
+| Password reset requested → send reset email (part of the use case) | Background Task (from the command handler) |
 
 ---
 

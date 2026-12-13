@@ -16,17 +16,17 @@
 
 ## Do / Don't Overview
 
-| Concern               | Do                                                                                                                                                                            | Don't                                                                     |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Domain errors         | Throw `DomainError` subclasses                                                                                                                                                | Throw `Error` directly                                                    |
-| Validation            | `protected validate()` in all four types; throw `DomainError` subclass in domain types, `ValidationErrors` in `Command`/`Query`; call `this.validate()` at end of constructor | Validate in handler                                                       |
-| Bus stack             | `Transactional → DomainEventCoordinator → Registry`                                                                                                                           | Skip layers                                                               |
-| Domain events         | Pass events array to `AggregateRoot` constructor; `DomainEventPublishingRepository` publishes via `DomainEventBusPublisher`                                                   | Call handlers directly                                                    |
-| Integration events    | Publish via `IntegrationEventPublisher` from the `DomainEventHandler` of the changed aggregate's event; from the command handler when the command changes no aggregate        | Publish from aggregate; promote domain events automatically               |
-| Tasks                 | Schedule via `TaskScheduler` from the `DomainEventHandler` of the changed aggregate's event; from the command handler when the command changes no aggregate                   | Call task handlers directly; run side effects outside the database inline |
-| Domain event handlers | Load and change another aggregate of the same bounded context                                                                                                                 | Change another bounded context's aggregate — publish an integration event |
-| Repository            | Inject `DomainEventPublishingRepository` decorator                                                                                                                            | Publish events in use case                                                |
-| Queries               | Return `Maybe<T>`                                                                                                                                                             | Return `null` / `undefined`                                               |
+| Concern               | Do                                                                                                                                                                            | Don't                                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Domain errors         | Throw `DomainError` subclasses                                                                                                                                                | Throw `Error` directly                                                                                              |
+| Validation            | `protected validate()` in all four types; throw `DomainError` subclass in domain types, `ValidationErrors` in `Command`/`Query`; call `this.validate()` at end of constructor | Validate in handler                                                                                                 |
+| Bus stack             | `Transactional → DomainEventCoordinator → Registry`                                                                                                                           | Skip layers                                                                                                         |
+| Domain events         | Pass events array to `AggregateRoot` constructor; `DomainEventPublishingRepository` publishes via `DomainEventBusPublisher`                                                   | Call handlers directly                                                                                              |
+| Integration events    | Publish via `IntegrationEventPublisher` from the `DomainEventHandler` that translates the domain event                                                                        | Publish from a command handler or the aggregate; promote domain events automatically                                |
+| Tasks                 | Schedule via `TaskScheduler` from the command handler (part of the use case) or a `DomainEventHandler` (reacting to a domain fact)                                            | Invent a domain event to schedule a task; call task handlers directly; run side effects outside the database inline |
+| Domain event handlers | Load and change another aggregate of the same bounded context                                                                                                                 | Change another bounded context's aggregate — publish an integration event                                           |
+| Repository            | Inject `DomainEventPublishingRepository` decorator                                                                                                                            | Publish events in use case                                                                                          |
+| Queries               | Return `Maybe<T>`                                                                                                                                                             | Return `null` / `undefined`                                                                                         |
 
 ---
 
@@ -117,6 +117,7 @@ class BankAccount extends AggregateRoot<BankAccountId> {
 - Pass `aggregateId` as the first constructor argument — identifies the emitting aggregate
 - `type` and `version` belong on `IntegrationEvent`, not `DomainEvent`
 - Named in past tense: `AccountOpened`, `OrderShipped`
+- Raised only when an aggregate changes — never invented to trigger a task or an integration event
 
 ```typescript
 type AccountOpenedPayload = {
@@ -262,7 +263,7 @@ Application layer contracts — no infrastructure imports.
 - `BaseIntegrationEvent` carries `type`, `version`, `aggregateId`, `payload`, `correlationId` (required), `causationId?`, `metadata?`
 - Declare `static readonly TYPE` and `static readonly VERSION` on every concrete subclass
 - Use a static factory method `create(event)` to construct from a domain event
-- Publish from the `DomainEventHandler` that reacts to the changed aggregate's domain event; publish from the command handler only when the command changes no aggregate (a stateless request, an erasure, a fan-out). Never from the aggregate
+- Publish only from the `DomainEventHandler` that translates the domain event; never from a command handler or the aggregate
 - No domain event becomes an integration event automatically: a handler translates it explicitly
 - `IntegrationEventPublisher.publish()` takes `ReadonlyArray<IntegrationEvent>`
 
@@ -326,7 +327,7 @@ Application layer contracts — no infrastructure imports.
 
 - `BaseBackgroundTask` provides the constructor; subclasses declare `static readonly TYPE`
 - `TaskHandler<T>` implements `handle(task: T): Promise<void>` — design for idempotency
-- `TaskScheduler` port: `schedule(task): Promise<void>` — schedule from the `DomainEventHandler` of the changed aggregate's event, or from the command handler when the command changes no aggregate
+- `TaskScheduler` port: `schedule(task): Promise<void>` — schedule from the command handler when the task is part of the use case, or from a `DomainEventHandler` when it reacts to a domain fact
 
 ```typescript
 class SendWelcomeEmailTask extends BaseBackgroundTask {
@@ -369,7 +370,7 @@ class AccountOpenedDomainEventHandler implements DomainEventHandler<AccountOpene
 - `TYPE` static string is the discriminator — used by the task runner to route to the handler. Namespace it by
   bounded context: `<context>.<imperative-kebab-case>` (`banking.send-welcome-email`)
 - Handlers must be idempotent; the outbox may deliver a task more than once
-- When the command changes an aggregate, schedule from the domain event handler reacting to its event; when it changes none (a stateless request, an erasure, a fan-out), schedule from the command handler
+- A task is a technical mechanism, not a business fact: the command handler schedules it when it is part of the use case (e.g. send a password reset email, refresh a counter, fan a purge out into per-item tasks), a domain event handler when it reacts to a domain fact. Never invent a domain event to schedule one
 - Side effects outside the database (email, HTTP calls) run in a `TaskHandler`, never inline in a command or domain event handler, so they happen only after the commit
 
 ---

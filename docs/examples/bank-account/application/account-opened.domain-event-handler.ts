@@ -5,9 +5,10 @@ import { AccountOpenedIntegrationEvent } from './account-opened.integration-even
 import { SendWelcomeEmailTask } from './send-welcome-email/send-welcome-email.task.js';
 
 /**
- * OpenAccountCommand changes an aggregate, so the handler of its domain event writes what leaves the bounded context
- * to the outbox, in the command's transaction. A command that changes no aggregate publishes or schedules from its
- * command handler instead. The welcome email is a side effect outside the database, so it goes through a task.
+ * AccountOpened is a real change of the BankAccount aggregate. Only a domain event handler translates it into an
+ * integration event; it also schedules the welcome email, a task that reacts to this fact. A task that is part of a
+ * use case is scheduled by its command handler instead. Both go to the outbox in the command's transaction, and the
+ * email, a side effect outside the database, only happens after the commit.
  */
 export class AccountOpenedDomainEventHandler implements DomainEventHandler<AccountOpened> {
   constructor(
