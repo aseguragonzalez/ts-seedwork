@@ -1,3 +1,9 @@
+## [1.7.1](https://github.com/aseguragonzalez/ts-seedwork/compare/v1.7.0...v1.7.1) (2026-12-13)
+
+### Bug Fixes
+
+* state where integration events and tasks are published, with the command handler exception ([#221](https://github.com/aseguragonzalez/ts-seedwork/issues/221)) ([bad85fd](https://github.com/aseguragonzalez/ts-seedwork/commit/bad85fd6a5e48fa0e2e8ead508ff4d48f71f1c6d))
+
 # [1.7.0](https://github.com/aseguragonzalez/ts-seedwork/compare/v1.6.2...v1.7.0) (2026-12-12)
 
 ### Features
