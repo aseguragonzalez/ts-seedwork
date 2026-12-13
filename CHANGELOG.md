@@ -1,3 +1,9 @@
+## [1.7.2](https://github.com/aseguragonzalez/ts-seedwork/compare/v1.7.1...v1.7.2) (2026-12-13)
+
+### Bug Fixes
+
+* publish integration events only from domain event handlers and let tasks be scheduled where needed ([#223](https://github.com/aseguragonzalez/ts-seedwork/issues/223)) ([5929ac1](https://github.com/aseguragonzalez/ts-seedwork/commit/5929ac12cb1e7ee407e846a11dbdeb0d8c3c57b4))
+
 ## [1.7.1](https://github.com/aseguragonzalez/ts-seedwork/compare/v1.7.0...v1.7.1) (2026-12-13)
 
 ### Bug Fixes
