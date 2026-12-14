@@ -22,4 +22,4 @@ Closes #
 
 - [ ] `npm run lint && npm run format:check && npm run type:check && npm run test:coverage` passes.
 - [ ] `docs/component-reference.md` and the `bank-account` example were updated if this change affects them.
-- [ ] Commit type and PR title follow Conventional Commits and match the changed layer (see `CLAUDE.md` — "Commit and PR conventions"). Breaking changes use `!` plus a `BREAKING CHANGE:` footer.
+- [ ] Commit type and PR title follow Conventional Commits and match the changed layer (see `CLAUDE.md` — "Releases"). Breaking changes use `!` plus a `BREAKING CHANGE:` footer.
