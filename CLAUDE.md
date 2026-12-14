@@ -34,6 +34,7 @@ reaches npm (`package.json` `files`):
 - `docs:`: `README.md`, `CLAUDE.md`, or `docs/` files the package doesn't ship (such as `docs/.vitepress/`).
   `README.md` ships too, but the plugin skill doesn't read it and a README-only change goes out with the next release.
 - `chore:` for `.claude/` and `claude-plugin/` (not shipped); `ci:`, `test:`, `refactor:` don't release either.
+  `perf:` releases a patch.
 - `fix(deps)`, `fix(deps-dev)`, `perf(deps)` and `perf(deps-dev)` don't release (`.releaserc.json`).
 
 The "API surface check" job diffs `dist/*.d.ts` against `main` and reads the branch's commit messages
