@@ -29,7 +29,7 @@ semantic-release publishes on every push to `main` and commits the version and `
 `main` only squash-merges, so the pull request title is the commit semantic-release reads. Pick its type by what
 reaches npm (`package.json` `files`):
 
-- `fix:` / `feat:` / `feat!:`: `src/` behaviour changed.
+- `fix:` / `feat:`: `src/` behaviour changed.
 - `fix:`: shipped docs changed (`docs/*.md`, `docs/examples/`), so they get a patch release.
 - `docs:`: `README.md`, `CLAUDE.md`, or `docs/` files the package doesn't ship (such as `docs/.vitepress/`).
   `README.md` ships too, but the plugin skill doesn't read it and a README-only change goes out with the next release.
@@ -40,6 +40,10 @@ The "API surface check" job diffs `dist/*.d.ts` against `main` and reads the bra
 (`git log origin/main..HEAD`), not the title: an added export needs a `feat:` commit; a removed export or changed
 signature needs a `feat!:` commit or a `BREAKING CHANGE` footer (`fix!:` alone fails). Give the title the same type so
 the release matches.
+
+A breaking change doesn't release as major today: `.releaserc.json` uses the default `angular` preset, which ignores
+`!` in `feat!:`, and the squash commit has no body, so a `BREAKING CHANGE` footer never reaches `main`. Ask the
+maintainer before merging one.
 
 Bump `claude-plugin/.claude-plugin/plugin.json` `version` whenever the skill changes: installed plugins are cached by
 version.
