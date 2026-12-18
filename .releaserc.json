@@ -4,6 +4,7 @@
     [
       "@semantic-release/commit-analyzer",
       {
+        "preset": "conventionalcommits",
         "releaseRules": [
           { "type": "fix", "scope": "deps", "release": false },
           { "type": "fix", "scope": "deps-dev", "release": false },
@@ -12,7 +13,7 @@
         ]
       }
     ],
-    "@semantic-release/release-notes-generator",
+    ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
     "@semantic-release/changelog",
     ["@semantic-release/npm", { "npmPublish": false }],
     [
