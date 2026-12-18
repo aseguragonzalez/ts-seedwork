@@ -42,9 +42,5 @@ The "API surface check" job diffs `dist/*.d.ts` against `main` and reads the bra
 signature needs a `feat!:` commit or a `BREAKING CHANGE` footer (`fix!:` alone fails). Give the title the same type so
 the release matches.
 
-A breaking change doesn't release as major today: `.releaserc.json` uses the default `angular` preset, which ignores
-`!` in `feat!:`, and the squash commit has no body, so a `BREAKING CHANGE` footer never reaches `main`. Ask the
-maintainer before merging one.
-
 Bump `claude-plugin/.claude-plugin/plugin.json` `version` whenever the skill changes: installed plugins are cached by
 version.
