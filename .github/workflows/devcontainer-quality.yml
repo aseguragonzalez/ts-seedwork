@@ -2,6 +2,7 @@ name: Devcontainer quality
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
     paths:
       - '.devcontainer/**'
@@ -12,6 +13,7 @@ permissions:
 
 jobs:
   devcontainer-quality:
+    if: ${{ !github.event.pull_request.draft }}
     name: Lint, format, type-check, test and build (inside devcontainer)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
