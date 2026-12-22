@@ -21,5 +21,15 @@
         "expiry": "2027-03-04",
       },
     },
+    // promzard GHSA-fc4x-77cm-c82f (code injection through `npm init` context property names), bundled inside npm
+    // via init-package-json: no promzard release fixes it (<= 4.0.0, the latest), and a bundled dependency can't be
+    // overridden. semantic-release never runs `npm init`. Remove once npm bundles a promzard newer than 4.0.0.
+    {
+      "GHSA-fc4x-77cm-c82f|*>@semantic-release/npm>npm>init-package-json>promzard": {
+        "active": true,
+        "notes": "promzard bundled in npm (via @semantic-release/npm); no fixed release. Release-time tooling only, never runs npm init.",
+        "expiry": "2027-03-22",
+      },
+    },
   ],
 }
