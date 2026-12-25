@@ -86,7 +86,7 @@ The skill reads the docs from the installed package, so they match the version t
 ## Built with
 
 - **TypeScript** 6
-- **Node.js** 22
+- **Node.js** 26 (the library supports 22+)
 - **Jest** 30 + **@swc/jest** for tests
 - **ESLint** 10 for linting
 - **Prettier** 3 for formatting

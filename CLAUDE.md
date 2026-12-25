@@ -6,8 +6,8 @@ projects that depend on it.
 ## Environment and checks
 
 Run npm commands inside the devcontainer (`devcontainer up --workspace-folder .`, then
-`devcontainer exec --workspace-folder . npm run <script>`): it pins the Node.js version CI uses, and other machines
-may have no usable host toolchain. `git` and `gh` run on the host.
+`devcontainer exec --workspace-folder . npm run <script>`): it pins Node.js 26, the version the workflows and the
+release use, and other machines may have no usable host toolchain. `git` and `gh` run on the host.
 
 - CI (`.github/workflows/quality.yml`) runs `audit`, `lint`, `format:check`, `type:check`, `test:coverage` and `build`
   on Node.js 22 and 26; run the same before opening a pull request.
