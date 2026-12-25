@@ -8,7 +8,7 @@ on:
 
 jobs:
   quality:
-    # 22 is the supported minimum (engines.node); 26 is the Node.js release.yml publishes with.
+    # 22 is the supported minimum (engines.node); 26 is the Node.js the devcontainer, the other workflows and release.yml use.
     name: Lint, format, type-check, test and build (Node.js ${{ matrix.node }})
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -47,7 +47,7 @@ jobs:
 
       # One leg uploads, so Codecov reports codecov/patch once.
       - name: Upload coverage reports to Codecov
-        if: matrix.node == 22
+        if: matrix.node == 26
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
